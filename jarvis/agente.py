@@ -196,7 +196,14 @@ class Agente(AgenteSimulado):
     async def _falha(self, exc):
         """Erro de rede/API vira estado de erro visível, nunca silêncio."""
         self.pendente = None
-        self.painel.registrar("erro", f"Cérebro falhou: {type(exc).__name__}: {exc}"[:240])
-        await self._mudar("erro", "o cérebro não respondeu — veja ATIVIDADE")
+        bruto = getattr(exc, "message", None) or str(exc)
+        detalhe = "o cérebro não respondeu — veja ATIVIDADE"
+        # Os casos comuns ganham frase que diz o que fazer; o resto vai cru para o log.
+        if "credit balance" in bruto:
+            detalhe = "conta da API sem crédito — console.anthropic.com → Billing"
+        elif "authentication" in bruto.lower() or "api_key" in bruto:
+            detalhe = "chave da API ausente ou inválida no .env"
+        self.painel.registrar("erro", f"Cérebro falhou: {detalhe} ({type(exc).__name__}: {bruto})"[:300])
+        await self._mudar("erro", detalhe)
         await asyncio.sleep(3)
         await self._mudar("repouso", "aguardando comando")
