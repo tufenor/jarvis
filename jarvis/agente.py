@@ -469,7 +469,7 @@ class Agente(AgenteSimulado):
             perigosas = [c for c in passo.chamadas if self.ferramentas[c.nome].perigosa]
             if perigosas:
                 self.pendente = {"chamadas": passo.chamadas, "marca": marca, "quando": time.monotonic()}
-                pergunta = self.ferramentas[perigosas[0].nome].perguntar(perigosas[0].argumentos)
+                pergunta = await self.ferramentas[perigosas[0].nome].perguntar(perigosas[0].argumentos)
                 self.painel.registrar("sistema", f"Aguardando confirmação: {perigosas[0].nome}")
                 await self._responder(pergunta + " Diga sim ou não.", detalhe_final="aguardando confirmação")
                 return

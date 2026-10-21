@@ -9,6 +9,7 @@ Ferramentas marcadas como `perigosa` mudam o estado da máquina e só rodam
 depois de confirmação explícita do usuário (quem cuida disso é o agente).
 """
 import asyncio
+import inspect
 import os
 import re
 import webbrowser
@@ -45,10 +46,19 @@ class Ferramenta:
     # Permite ao agente falar o retorno sem pedir ao modelo uma paráfrase.
     resposta_pronta: bool = False
 
-    def perguntar(self, argumentos):
-        if callable(self.pergunta_confirmacao):
-            return self.pergunta_confirmacao(argumentos)
-        return self.pergunta_confirmacao
+    async def perguntar(self, argumentos):
+        """Monta a pergunta de confirmação.
+
+        Pode ser assíncrona: a instalação, por exemplo, consulta o catálogo
+        para o usuário OUVIR o nome e a versão do que vai ser instalado, em
+        vez de um identificador cru.
+        """
+        if not callable(self.pergunta_confirmacao):
+            return self.pergunta_confirmacao
+        pergunta = self.pergunta_confirmacao(argumentos)
+        if inspect.isawaitable(pergunta):
+            return await pergunta
+        return pergunta
 
     def esquema(self):
         return {

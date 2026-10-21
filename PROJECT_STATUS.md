@@ -486,3 +486,36 @@ site, pesquisa, arquivo, YouTube, Drive, captura), o JARVIS recolhe a janela par
 tela de repouso. Se a abertura FALHOU, ele não sai da frente.
 
 - 156 testes passando (3 novos).
+
+## Instalar programas pelo winget (21/10/2026)
+
+DECISÃO DO USUÁRIO: **só winget, com confirmação. Nada de baixar .exe solto da
+internet.** O catálogo do winget é curado e assinado pela Microsoft.
+
+`skills/programas`: procurar_programa, instalar_programa, listar_atualizacoes,
+atualizar_programa. Desinstalar por voz ficou de FORA de propósito.
+
+Freios:
+- Fonte travada em `--source winget` (teste garante que "msstore" nunca aparece).
+- Instala por ID EXATO (`--id ... --exact`); ID validado por regex ANTES de chegar
+  à linha de comando ("VLC; del C:\" é recusado).
+- A pergunta de confirmação CONSULTA o catálogo e fala o nome real:
+  "Vou instalar VLC media player, versão 3.0.24, do catálogo oficial. Confirma?"
+  Para isso, `Ferramenta.perguntar()` virou assíncrona.
+- Tempo máximo: 10 min para instalar, 1 min para buscar.
+
+ARMADILHA: a tabela do winget é de LARGURA FIXA, e quando o nome preenche a coluna
+sobra UM espaço só ("VLC media player VideoLAN.VLC"). Separar por 2+ espaços não
+funciona — um teste com a saída real pegou isso. `posicoes_das_colunas()` usa a
+posição no cabeçalho, o que também resolve o idioma (Nome/ID/Versão vs Name/Id/Version).
+
+TESTADO contra o winget real desta máquina: busca por "vlc" (10 resultados),
+pergunta de confirmação com nome e versão certos, ID malicioso recusado, e
+18 atualizações disponíveis listadas. NÃO TESTADO: uma instalação de verdade até
+o fim (não instalei nada sem o usuário pedir).
+
+Sobre github.com/alexa: olhei. São SDKs para skills que rodam na NUVEM da Amazon,
+com o modelo de intenções deles — justamente o que o LLM substitui aqui. Não serve.
+O equivalente real a uma loja de skills seria MCP; o usuário optou por só winget.
+
+- 162 testes passando (6 novos).

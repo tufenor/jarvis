@@ -130,7 +130,7 @@ class ComandoLivreTests(unittest.TestCase):
     def test_a_pergunta_de_confirmacao_mostra_o_comando(self):
         ferramenta = self.mod.criar({})[0]
         self.assertTrue(ferramenta.perigosa)
-        self.assertIn("ipconfig", ferramenta.perguntar({"comando": "ipconfig /all"}))
+        self.assertIn("ipconfig", asyncio.run(ferramenta.perguntar({"comando": "ipconfig /all"})))
 
 
 class ArquivosTests(unittest.TestCase):
@@ -249,7 +249,7 @@ class GoogleTests(unittest.TestCase):
     def test_marcar_evento_pede_confirmacao_mostrando_o_que_vai_marcar(self):
         f = self.f["criar_evento"]
         self.assertTrue(f.perigosa)
-        pergunta = f.perguntar({"titulo": "dentista", "quando": "amanhã às 15h"})
+        pergunta = asyncio.run(f.perguntar({"titulo": "dentista", "quando": "amanhã às 15h"}))
         self.assertIn("dentista", pergunta)
         self.assertIn("amanhã às 15h", pergunta)
 
@@ -285,3 +285,63 @@ class GoogleTests(unittest.TestCase):
         nome = "relatório d'água"
         seguro = nome.replace("\\", "\\\\").replace("'", "\'")
         self.assertEqual(seguro, "relatório d\'água")
+
+
+class ProgramasTests(unittest.TestCase):
+    """winget: o que ele RECUSA e como monta a pergunta importam mais que instalar."""
+
+    def setUp(self):
+        import importlib.util
+        spec = importlib.util.spec_from_file_location(
+            "skill_programas_teste", ROOT / "skills" / "programas" / "skill.py")
+        self.mod = importlib.util.module_from_spec(spec)
+        spec.loader.exec_module(self.mod)
+        self.f = {x.nome: x for x in self.mod.criar({})}
+
+    # saída real do winget desta máquina, em português
+    TABELA = (
+        "Nome             ID           Versão\n"
+        "------------------------------------\n"
+        "VLC media player VideoLAN.VLC 3.0.24\n"
+    )
+    TABELA_EN = (
+        "Name             Id           Version  Source\n"
+        "---------------------------------------------\n"
+        "VLC media player VideoLAN.VLC 3.0.24   winget\n"
+    )
+
+    def test_le_a_tabela_em_portugues_e_em_ingles(self):
+        for tabela in (self.TABELA, self.TABELA_EN):
+            itens = self.mod.ler_tabela(tabela)
+            self.assertEqual(itens[0]["nome"], "VLC media player")
+            self.assertEqual(itens[0]["id"], "VideoLAN.VLC")
+            self.assertEqual(itens[0]["versao"], "3.0.24")
+
+    def test_saida_sem_tabela_nao_quebra(self):
+        self.assertEqual(self.mod.ler_tabela("Nenhum pacote encontrado."), [])
+
+    def test_identificador_estranho_e_recusado_antes_do_winget(self):
+        for ruim in ["VLC; del C:\\", "--source msstore", "../../etc", "", "a b"]:
+            self.assertIsNone(self.mod.ID_VALIDO.match(ruim), ruim)
+        self.assertIsNotNone(self.mod.ID_VALIDO.match("VideoLAN.VLC"))
+
+    def test_instalar_e_perigosa_e_a_pergunta_diz_o_nome_do_programa(self):
+        f = self.f["instalar_programa"]
+        self.assertTrue(f.perigosa)
+
+        async def catalogo_falso(id_pacote):
+            return {"nome": "VLC media player", "id": id_pacote, "versao": "3.0.24"}
+        self.mod.achar_pacote = catalogo_falso
+        pergunta = asyncio.run(f.perguntar({"id_pacote": "VideoLAN.VLC"}))
+        self.assertIn("VLC media player", pergunta)
+        self.assertIn("3.0.24", pergunta)
+
+    def test_nao_existe_desinstalar_por_voz(self):
+        for nome in self.f:
+            self.assertNotIn("desinstalar", nome)
+            self.assertNotIn("remover", nome)
+
+    def test_so_usa_o_catalogo_oficial(self):
+        fonte = (ROOT / "skills" / "programas" / "skill.py").read_text(encoding="utf-8")
+        self.assertNotIn('"msstore"', fonte, "nunca instalar de fonte que não seja o catálogo winget")
+        self.assertEqual(fonte.count('"--source", "winget"'), 5)
