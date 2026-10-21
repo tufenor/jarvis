@@ -43,6 +43,10 @@ def registrar_quedas():
     import sys
     caminho = os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))), "jarvis.log")
     arquivo = open(caminho, "a", encoding="utf-8", buffering=1)
+    if sys.stdout is None:
+        # Aberto sem console (pythonw, inicialização do Windows): sem isso o
+        # uvicorn quebra ao configurar o log ("NoneType has no isatty").
+        sys.stdout = sys.stderr = arquivo
     faulthandler.enable(arquivo)
     logging.basicConfig(stream=arquivo, level=logging.WARNING,
                         format="%(asctime)s %(threadName)s %(levelname)s %(message)s")
