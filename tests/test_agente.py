@@ -491,3 +491,144 @@ class SairDaFrenteTests(unittest.TestCase):
         agente.ferramentas["abrir_site"].funcao = quebrado
         rodar(agente, "abre o youtube")
         self.assertNotIn("repousar", agente.janela.movimentos)
+
+
+class OcupadoTests(unittest.TestCase):
+    """Pedido novo não pode matar uma ação em andamento.
+
+    Achado num teste real: a instalação do VLC foi cancelada no meio por uma
+    fala captada do quarto, e o winget ficou rodando órfão."""
+
+    def montar_executando(self):
+        agente, cerebro, painel, *_ = montar([])
+        agente.executando = "instalar_programa"
+        agente.conversa = {"dono": None, "ate": 1e18}
+        return agente, cerebro, painel
+
+    def ouvir(self, agente, texto):
+        async def tudo():
+            await agente.ao_ouvir(texto, None, None)
+            if agente.tarefa:
+                await agente.tarefa
+        asyncio.run(tudo())
+
+    def test_fala_qualquer_nao_derruba_a_acao_em_andamento(self):
+        agente, cerebro, painel = self.montar_executando()
+        self.ouvir(agente, "abre o google para mim")
+        self.assertEqual(cerebro.historico, [], "não podia nem chegar ao cérebro")
+        self.assertIn("ainda está rodando", painel.atividade[0]["texto"])
+
+    def test_pedido_explicito_de_cancelar_ainda_passa(self):
+        agente, cerebro, painel = self.montar_executando()
+        self.ouvir(agente, "cancela isso")
+        self.assertNotEqual(painel.atividade[0]["texto"][:7], "Ignorei")
+
+    def test_sem_nada_executando_o_pedido_passa_normal(self):
+        agente, cerebro, painel, *_ = montar([Passo(texto="ok")])
+        agente.conversa = {"dono": None, "ate": 1e18}
+        # "que horas são" não serve: vira atalho local e não chega ao cérebro.
+        self.ouvir(agente, "me conta uma curiosidade")
+        self.assertTrue(any(h[0] == "user" for h in cerebro.historico))
+
+    def test_executando_e_limpo_mesmo_quando_a_ferramenta_falha(self):
+        agente, cerebro, painel, *_ = montar([chamada("ler_sensores"), Passo(texto="falhou")])
+
+        async def quebrado(**_):
+            raise ErroFerramenta("placa morta")
+        agente.ferramentas["ler_sensores"].funcao = quebrado
+        rodar(agente, "qual a temperatura")
+        self.assertIsNone(agente.executando, "senão o JARVIS fica surdo para sempre")
+
+
+class HistoricoAposFalhaTests(unittest.TestCase):
+    """Ferramenta perigosa que FALHA depois do "sim" não pode deixar o
+    histórico inválido. Visto de verdade: a API recusou com
+    "unexpected tool_use_id found in tool_result blocks"."""
+
+    def montar(self):
+        enviados = []
+
+        async def create(**kw):
+            enviados.append([dict(m) for m in kw["messages"]])
+            return SimpleNamespace(stop_reason="end_turn", content=[
+                SimpleNamespace(type="text", text="Não consegui instalar.")])
+
+        cliente = SimpleNamespace(messages=SimpleNamespace(create=create))
+        ferramentas = criar_ferramentas(CONFIG, PlacaFalsa(), abrir=lambda _: None)
+
+        async def falha(**_):
+            raise ErroFerramenta("a instalação falhou")
+        ferramentas["suspender_pc"].funcao = falha
+        cerebro = CerebroAnthropic({"modelo": "claude-haiku-5-5"}, ferramentas, cliente=cliente)
+        painel = Painel()
+        agente = Agente(painel, cerebro, ferramentas)
+
+        async def sem_espera(_s, _g):
+            pass
+        agente._niveis = sem_espera
+        return agente, cerebro, enviados
+
+    def test_historico_continua_valido_depois_da_falha(self):
+        agente, cerebro, enviados = self.montar()
+
+        async def tudo():
+            await agente.processar("suspende o pc")
+            await agente.processar("sim")
+        asyncio.run(tudo())
+
+        # Todo tool_result enviado precisa ter o tool_use dele na mesma conversa.
+        for mensagens in enviados:
+            usos = {b.id for m in mensagens if isinstance(m["content"], list)
+                    for b in m["content"] if getattr(b, "type", None) == "tool_use"}
+            resultados = {b["tool_use_id"] for m in mensagens if isinstance(m["content"], list)
+                          for b in m["content"]
+                          if isinstance(b, dict) and b.get("type") == "tool_result"}
+            self.assertTrue(resultados <= usos,
+                            f"tool_result sem tool_use: {resultados - usos}")
+
+
+class SanearHistoricoTests(unittest.TestCase):
+    """Histórico quebrado por cancelamento não pode emudecer o JARVIS.
+
+    O erro real foi: "unexpected tool_use_id found in tool_result blocks" em
+    TODA chamada seguinte, até reiniciar o app."""
+
+    def cerebro(self):
+        f = criar_ferramentas(CONFIG, PlacaFalsa(), abrir=lambda _: None)
+        return CerebroAnthropic({"modelo": "claude-haiku-5-5"}, f, cliente=None)
+
+    def test_tool_result_orfao_e_removido(self):
+        c = self.cerebro()
+        c.historico = [
+            {"role": "user", "content": [
+                {"type": "tool_result", "tool_use_id": "sumiu", "content": "x"}]},
+            {"role": "user", "content": "e agora?"},
+        ]
+        limpo = c._sanear()
+        self.assertEqual([m["content"] for m in limpo], ["e agora?"])
+
+    def test_tool_result_com_dono_na_conversa_fica(self):
+        c = self.cerebro()
+        c.historico = [
+            {"role": "user", "content": "que horas são"},
+            {"role": "assistant", "content": [
+                SimpleNamespace(type="tool_use", id="t1", name="hora_e_data", input={})]},
+            {"role": "user", "content": [
+                {"type": "tool_result", "tool_use_id": "t1", "content": "14h"}]},
+        ]
+        self.assertEqual(len(c._sanear()), 3, "turno completo não pode ser mexido")
+
+    def test_conversa_sempre_comeca_pelo_usuario(self):
+        c = self.cerebro()
+        c.historico = [
+            {"role": "assistant", "content": "sobrou daqui"},
+            {"role": "user", "content": "oi"},
+        ]
+        self.assertEqual(c._sanear()[0]["role"], "user")
+
+    def test_historico_bom_nao_e_alterado(self):
+        c = self.cerebro()
+        c.historico = [{"role": "user", "content": "oi"},
+                       {"role": "assistant", "content": "olá"}]
+        antes = list(c.historico)
+        self.assertEqual(c._sanear(), antes)

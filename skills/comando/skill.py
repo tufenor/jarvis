@@ -77,6 +77,9 @@ def criar(contexto):
         except asyncio.TimeoutError:
             processo.kill()
             raise ErroFerramenta(f"passou de {TEMPO_MAXIMO_S} segundos e eu parei")
+        except asyncio.CancelledError:
+            processo.kill()   # não deixar processo órfão quando o pedido é trocado
+            raise
         texto = (saida or b"").decode("utf-8", "replace").strip()
         if processo.returncode != 0:
             raise ErroFerramenta(f"o comando terminou com erro {processo.returncode}: {texto[:300]}")

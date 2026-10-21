@@ -177,7 +177,47 @@ class CerebroAnthropic(_Base):
             messages=[{"role": "user", "content": "oi"}],
         )
 
+    def _sanear(self):
+        """Tira do histórico qualquer pedaço que a API recusaria.
+
+        Um pedido cancelado no meio (o usuário falou por cima, a conexão caiu)
+        pode deixar um `tool_result` sem o `tool_use` dele, e aí TODA chamada
+        seguinte falha com 400 — o JARVIS fica mudo até reiniciar. Visto de
+        verdade numa instalação interrompida em 21/10/2026.
+
+        Em vez de caçar cada ponto onde o cancelamento pode cair, o histórico
+        é conferido antes de cada chamada: é o único lugar por onde tudo passa.
+        """
+        usos = set()
+        limpo = []
+        for mensagem in self.historico:
+            conteudo = mensagem.get("content")
+            if not isinstance(conteudo, list):
+                limpo.append(mensagem)
+                continue
+            blocos = []
+            for bloco in conteudo:
+                tipo = getattr(bloco, "type", None) or (
+                    bloco.get("type") if isinstance(bloco, dict) else None)
+                if tipo == "tool_use":
+                    usos.add(getattr(bloco, "id", None) or bloco.get("id"))
+                elif tipo == "tool_result":
+                    identificador = (bloco.get("tool_use_id")
+                                     if isinstance(bloco, dict) else getattr(bloco, "tool_use_id", None))
+                    if identificador not in usos:
+                        continue   # órfão: a API recusaria a conversa inteira
+                blocos.append(bloco)
+            if blocos:
+                limpo.append({**mensagem, "content": blocos})
+        # Conversa precisa começar por quem fala primeiro.
+        while limpo and limpo[0].get("role") != "user":
+            limpo.pop(0)
+        if limpo != self.historico:
+            self.historico[:] = limpo
+        return limpo
+
     async def _chamar(self, ao_texto=None):
+        self._sanear()
         if ao_texto is None:
             resposta = await self.cliente.messages.create(**self._pedido())
         else:

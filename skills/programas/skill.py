@@ -22,6 +22,9 @@ TEMPO_INSTALACAO_S = 600
 MAX_RESULTADOS = 6
 # IDs do winget são do tipo Fornecedor.Produto; nada fora disso chega à linha de comando.
 ID_VALIDO = re.compile(r"^[A-Za-z0-9][A-Za-z0-9.+_-]{1,100}$")
+# O nome vai como argumento, não por shell, mas estes caracteres não existem em
+# nome de programa e só apareceriam numa tentativa de enganar o reconhecimento.
+CARACTERES_PROIBIDOS = set(';&|<>"\'`$\n\r')
 
 
 async def _winget(argumentos, tempo_s):
@@ -37,6 +40,11 @@ async def _winget(argumentos, tempo_s):
     except asyncio.TimeoutError:
         processo.kill()
         raise ErroFerramenta(f"o winget passou de {tempo_s // 60} minutos e eu parei")
+    except asyncio.CancelledError:
+        # Sem isto o winget fica rodando órfão depois do cancelamento —
+        # aconteceu de verdade no primeiro teste de instalação.
+        processo.kill()
+        raise
     return processo.returncode, (saida or b"").decode("utf-8", "replace")
 
 
@@ -81,17 +89,52 @@ def ler_tabela(texto):
     return itens
 
 
-async def achar_pacote(id_pacote):
-    """Confirma que o ID existe no catálogo e devolve nome e versão."""
-    if not ID_VALIDO.match(id_pacote or ""):
-        raise ErroFerramenta("esse identificador de pacote não parece válido")
+async def ja_instalado(id_pacote):
+    """Pergunta ao Windows se o pacote está instalado.
+
+    Vale mais que o código de saída do winget: ele devolve 0x8A15002B
+    ("nenhuma versão mais recente disponível") quando o programa JÁ está lá, e
+    isso não é falha nenhuma. Conferir o resultado real evita dizer que falhou
+    quando na verdade deu certo.
+    """
     codigo, saida = await _winget(
-        ["search", "--id", id_pacote, "--exact", "--source", "winget",
+        ["list", "--id", id_pacote, "--exact", "--source", "winget",
          "--accept-source-agreements"], TEMPO_BUSCA_S)
-    itens = [i for i in ler_tabela(saida) if i["id"].lower() == id_pacote.lower()]
+    return any(i["id"].lower() == id_pacote.lower() for i in ler_tabela(saida))
+
+
+async def achar_pacote(procurado):
+    """Resolve um NOME ou um identificador num pacote do catálogo.
+
+    Aceitar o nome evita um vai e volta: "instala o VLC" resolve numa chamada
+    só. O risco de pegar o pacote errado é coberto pela confirmação, que fala
+    o nome e a versão escolhidos antes de instalar.
+    """
+    procurado = (procurado or "").strip()
+    if not procurado:
+        raise ErroFerramenta("não disseram qual programa instalar")
+
+    if ID_VALIDO.match(procurado) and "." in procurado:
+        codigo, saida = await _winget(
+            ["search", "--id", procurado, "--exact", "--source", "winget",
+             "--accept-source-agreements"], TEMPO_BUSCA_S)
+        itens = [i for i in ler_tabela(saida) if i["id"].lower() == procurado.lower()]
+        if itens:
+            return itens[0]
+
+    if any(c in procurado for c in CARACTERES_PROIBIDOS):
+        raise ErroFerramenta("esse nome de programa tem caractere que eu não aceito")
+    codigo, saida = await _winget(
+        ["search", procurado, "--source", "winget", "--accept-source-agreements"],
+        TEMPO_BUSCA_S)
+    itens = ler_tabela(saida)
     if not itens:
-        raise ErroFerramenta(f"não achei o pacote {id_pacote} no catálogo do winget")
-    return itens[0]
+        raise ErroFerramenta(f"não achei '{procurado}' no catálogo do winget")
+    # Nome exato ganha de "parecido"; senão, o primeiro, que o winget já ordena
+    # por relevância. Em todo caso o usuário ouve o nome antes de confirmar.
+    exatos = [i for i in itens if i["nome"].lower() == procurado.lower()
+              or i["id"].lower() == procurado.lower()]
+    return (exatos or itens)[0]
 
 
 def criar(contexto):
@@ -106,15 +149,19 @@ def criar(contexto):
         extra = f" e mais {len(itens) - MAX_RESULTADOS}" if len(itens) > MAX_RESULTADOS else ""
         return f"Achei {len(itens)}: " + "; ".join(partes) + extra + "."
 
-    async def instalar_programa(id_pacote):
-        pacote = await achar_pacote(id_pacote)
+    async def instalar_programa(programa):
+        pacote = await achar_pacote(programa)
         codigo, saida = await _winget(
             ["install", "--id", pacote["id"], "--exact", "--source", "winget",
              "--accept-package-agreements", "--accept-source-agreements",
              "--disable-interactivity"], TEMPO_INSTALACAO_S)
         if codigo != 0:
+            # O winget reclama quando o programa já está instalado e atualizado.
+            # Confere o estado real antes de chamar de falha.
+            if await ja_instalado(pacote["id"]):
+                return f"{pacote['nome']} já estava instalado."
             ultima = next((l.strip() for l in reversed(saida.splitlines()) if l.strip()), "")
-            raise ErroFerramenta(f"a instalação falhou (código {codigo}): {ultima[:200]}")
+            raise ErroFerramenta(f"a instalação falhou: {ultima[:200]}")
         return f"{pacote['nome']} instalado, versão {pacote['versao']}."
 
     async def listar_atualizacoes():
@@ -136,13 +183,15 @@ def criar(contexto):
              "--disable-interactivity"], TEMPO_INSTALACAO_S)
         if codigo != 0:
             ultima = next((l.strip() for l in reversed(saida.splitlines()) if l.strip()), "")
-            raise ErroFerramenta(f"a atualização falhou (código {codigo}): {ultima[:200]}")
+            if "disponív" in ultima or "available" in ultima.lower():
+                return f"{id_pacote} já está na última versão."
+            raise ErroFerramenta(f"a atualização falhou: {ultima[:200]}")
         return f"{id_pacote} atualizado."
 
     async def perguntar_instalacao(argumentos):
         """Consulta o catálogo para o usuário ouvir o que vai ser instalado."""
         try:
-            p = await achar_pacote(argumentos.get("id_pacote", ""))
+            p = await achar_pacote(argumentos.get("programa", ""))
         except ErroFerramenta as exc:
             # Sem o pacote no catálogo a instalação vai falhar de qualquer jeito;
             # a pergunta tem que deixar isso claro antes de alguém dizer "sim".
@@ -153,15 +202,15 @@ def criar(contexto):
         Ferramenta("procurar_programa",
                    "Procura um programa no catálogo oficial do winget. Use ANTES de instalar, "
                    "para descobrir o identificador exato do pacote.",
-                   procurar_programa, {"nome": {"type": "string"}}, ["nome"],
-                   resposta_pronta=True),
+                   procurar_programa, {"nome": {"type": "string"}}, ["nome"]),
         Ferramenta("instalar_programa",
-                   "Instala um programa pelo identificador exato do winget "
-                   "(ex.: VideoLAN.VLC). Procure antes se não souber o identificador.",
+                   "Instala um programa do catálogo oficial do Windows. Aceita o NOME "
+                   "(ex.: VLC) ou o identificador (ex.: VideoLAN.VLC). O usuário ouve o "
+                   "nome e a versão e confirma antes de instalar.",
                    instalar_programa,
-                   {"id_pacote": {"type": "string",
-                                  "description": "Identificador exato, ex.: VideoLAN.VLC"}},
-                   ["id_pacote"],
+                   {"programa": {"type": "string",
+                                 "description": "Nome ou identificador, ex.: VLC ou VideoLAN.VLC"}},
+                   ["programa"],
                    perigosa=True, pergunta_confirmacao=perguntar_instalacao,
                    resposta_pronta=True),
         Ferramenta("listar_atualizacoes",

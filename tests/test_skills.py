@@ -329,12 +329,23 @@ class ProgramasTests(unittest.TestCase):
         f = self.f["instalar_programa"]
         self.assertTrue(f.perigosa)
 
-        async def catalogo_falso(id_pacote):
-            return {"nome": "VLC media player", "id": id_pacote, "versao": "3.0.24"}
+        async def catalogo_falso(procurado):
+            return {"nome": "VLC media player", "id": procurado, "versao": "3.0.24"}
         self.mod.achar_pacote = catalogo_falso
-        pergunta = asyncio.run(f.perguntar({"id_pacote": "VideoLAN.VLC"}))
+        pergunta = asyncio.run(f.perguntar({"programa": "VideoLAN.VLC"}))
         self.assertIn("VLC media player", pergunta)
         self.assertIn("3.0.24", pergunta)
+
+    def test_nome_com_caractere_estranho_e_recusado(self):
+        import asyncio as aio
+        for ruim in ["VLC; del C:", "VLC && formatar", "VLC`whoami`"]:
+            with self.assertRaises(ErroFerramenta, msg=ruim):
+                aio.run(self.mod.achar_pacote(ruim))
+
+    def test_busca_nao_encerra_o_turno(self):
+        """Ela existe para o modelo AGIR no resultado; se encerrasse, "instala o
+        VLC" pararia na lista. Foi exatamente o que aconteceu no teste real."""
+        self.assertFalse(self.f["procurar_programa"].resposta_pronta)
 
     def test_nao_existe_desinstalar_por_voz(self):
         for nome in self.f:
@@ -344,4 +355,38 @@ class ProgramasTests(unittest.TestCase):
     def test_so_usa_o_catalogo_oficial(self):
         fonte = (ROOT / "skills" / "programas" / "skill.py").read_text(encoding="utf-8")
         self.assertNotIn('"msstore"', fonte, "nunca instalar de fonte que não seja o catálogo winget")
-        self.assertEqual(fonte.count('"--source", "winget"'), 5)
+        # toda chamada ao winget trava a fonte; se alguém somar uma sem travar,
+        # este número para de bater e o teste reclama.
+        chamadas = fonte.count("_winget(")  - 1   # menos a própria definição
+        self.assertEqual(fonte.count('"--source", "winget"'), chamadas,
+                         "toda chamada ao winget tem que travar --source winget")
+
+    def test_ja_instalado_nao_vira_falha(self):
+        """winget devolve erro quando o programa já está lá; isso não é falha.
+        Aconteceu de verdade ao reinstalar o VLC."""
+        chamadas = []
+
+        async def winget_falso(args, tempo):
+            chamadas.append(args[0])
+            if args[0] == "install":
+                return 2316632107, "Nenhuma versão de pacote mais recente está disponível."
+            if args[0] == "list":
+                return 0, self.TABELA
+            return 0, self.TABELA
+        self.mod._winget = winget_falso
+        f = {x.nome: x for x in self.mod.criar({})}
+        resposta = asyncio.run(f["instalar_programa"].funcao(programa="VideoLAN.VLC"))
+        self.assertIn("já estava instalado", resposta)
+        self.assertIn("list", chamadas, "tinha que conferir o estado real")
+
+    def test_falha_de_verdade_continua_sendo_falha(self):
+        async def winget_falso(args, tempo):
+            if args[0] == "install":
+                return 1, "Falha ao baixar o instalador."
+            if args[0] == "list":
+                return 0, "Nenhum pacote instalado foi encontrado."
+            return 0, self.TABELA
+        self.mod._winget = winget_falso
+        f = {x.nome: x for x in self.mod.criar({})}
+        with self.assertRaises(ErroFerramenta):
+            asyncio.run(f["instalar_programa"].funcao(programa="VideoLAN.VLC"))

@@ -519,3 +519,37 @@ com o modelo de intenções deles — justamente o que o LLM substitui aqui. Nã
 O equivalente real a uma loja de skills seria MCP; o usuário optou por só winget.
 
 - 162 testes passando (6 novos).
+
+## Instalação do VLC testada de ponta a ponta — e 3 bugs que ela revelou (21/10/2026)
+
+O usuário autorizou instalar o VLC como teste. CONFIRMADO INSTALADO:
+`C:\Program Files\VideoLAN\VLC\vlc.exe`, versão 3.0.24.0, origem winget.
+Cadeia final: "instala o VLC" → "Vou instalar VLC media player, versão 3.0.24,
+do catálogo oficial. Confirma?" → "sim" → instalado.
+
+O teste real encontrou três defeitos que nenhum teste unitário tinha pego:
+
+1. **A busca encerrava o turno.** `procurar_programa` estava marcada
+   `resposta_pronta`, então "instala o VLC" parava na lista de resultados e
+   nunca instalava. `resposta_pronta` só serve para ferramenta cuja resposta é
+   FINAL; numa consulta que o modelo precisa usar para agir, ela trava o fluxo.
+   Agora `instalar_programa` aceita o NOME e resolve sozinha, numa chamada só.
+
+2. **Fala do quarto cancelava a instalação no meio, e o winget ficava órfão.**
+   Um pedido novo cancelava a tarefa em andamento (`_iniciar` cancela a anterior),
+   e o processo filho continuava rodando sozinho. Agora: enquanto `agente.executando`
+   estiver setado, pedido novo é IGNORADO (só "cancela" passa), e os subprocessos
+   do winget e do comando livre morrem no `CancelledError`.
+
+3. **Histórico inválido emudecia o JARVIS até reiniciar.** Um pedido cancelado no
+   meio deixava um `tool_result` sem o `tool_use` dele, e TODA chamada seguinte
+   voltava 400 ("unexpected tool_use_id found in tool_result blocks"). Em vez de
+   caçar cada ponto de cancelamento, `cerebro._sanear()` confere o histórico antes
+   de cada chamada — é o único lugar por onde tudo passa.
+
+4. **"Já instalado" era reportado como falha.** O winget devolve 0x8A15002B
+   ("nenhuma versão mais recente disponível") quando o programa já está lá.
+   Agora, se o código não é zero, o JARVIS CONFERE com `winget list` se o pacote
+   está instalado, em vez de confiar no código de saída.
+
+- 175 testes passando (12 novos, todos nascidos destes defeitos).

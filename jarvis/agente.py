@@ -131,6 +131,9 @@ class Agente(AgenteSimulado):
         self.falante_atual = None
         self.cadastro = None
         self.ultima_atividade = time.monotonic()
+        # Nome da ferramenta em execução. Enquanto houver uma, um pedido novo
+        # NÃO cancela: uma instalação morta no meio deixa o PC em meio-termo.
+        self.executando = None
         self.loop = None
         self.audio_chamado = None
         self.audio_bip = None
@@ -197,6 +200,11 @@ class Agente(AgenteSimulado):
     async def ao_ouvir(self, texto, audio=None, falante=None):
         from .ouvinte import separar_chamado
         chamou, pedido = separar_chamado(texto)
+        if self.executando and not CANCELAR.search(sem_acento(texto.lower())):
+            # Ocupado: ignora o que chegou em vez de matar a ação pela metade.
+            self.painel.registrar(
+                "sistema", f"Ignorei '{texto[:40]}': {self.executando} ainda está rodando")
+            return
         aberta = self.conversa_ativa() or self.pendente or self.cadastro
         if not chamou:
             if not aberta:
@@ -544,6 +552,7 @@ class Agente(AgenteSimulado):
         resultados = []
         for c in chamadas:
             await self._mudar("executando", f"ferramenta: {c.nome}")
+            self.executando = c.nome
             try:
                 texto = await self.ferramentas[c.nome].funcao(**c.argumentos)
                 resultados.append(Resultado(c, texto))
@@ -551,6 +560,8 @@ class Agente(AgenteSimulado):
             except ErroFerramenta as exc:
                 resultados.append(Resultado(c, f"falhou: {exc}", erro=True))
                 self.painel.registrar("erro", f"{c.nome} falhou: {exc}")
+            finally:
+                self.executando = None
         # Só sai da frente do que deu certo.
         await self._sair_da_frente([r.chamada for r in resultados if not r.erro])
         return resultados
