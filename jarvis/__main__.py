@@ -35,7 +35,28 @@ def esperar_porta(porta, limite_s=20):
     return False
 
 
+def registrar_quedas():
+    """Queda do aplicativo deixa rastro em jarvis.log, mesmo quando é falha nativa
+    (driver de áudio, WebView2) que não passa pelo Python."""
+    import faulthandler
+    import logging
+    import sys
+    caminho = os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))), "jarvis.log")
+    arquivo = open(caminho, "a", encoding="utf-8", buffering=1)
+    faulthandler.enable(arquivo)
+    logging.basicConfig(stream=arquivo, level=logging.WARNING,
+                        format="%(asctime)s %(threadName)s %(levelname)s %(message)s")
+    logging.warning("JARVIS iniciando")
+
+    def excecao_em_thread(args):
+        logging.error("thread %s caiu", args.thread.name if args.thread else "?",
+                      exc_info=(args.exc_type, args.exc_value, args.exc_traceback))
+    threading.excepthook = excecao_em_thread
+    sys.excepthook = lambda t, v, tb: logging.critical("queda", exc_info=(t, v, tb))
+
+
 def main():
+    registrar_quedas()
     parser = argparse.ArgumentParser(prog="jarvis")
     parser.add_argument("--servidor", action="store_true", help="sem janela, sem microfone e sem voz")
     args = parser.parse_args()
@@ -72,6 +93,8 @@ def main():
     janela.janela.events.shown += lambda: janela.ir_para(janela.tela_repouso)
     webview.start()
     # Janela fechada = aplicativo encerrado (as threads de áudio são daemon).
+    import logging
+    logging.warning("janela fechada; encerrando")
     servidor.should_exit = True
     os._exit(0)
 
