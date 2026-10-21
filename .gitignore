@@ -13,3 +13,4 @@ wifi.json
 # logs e lixeira
 *.log
 _lixeira/
+.env
