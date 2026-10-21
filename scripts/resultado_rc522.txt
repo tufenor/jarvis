@@ -1,7 +1,0 @@
-SPI(1) VersionReg: 0xff
-Janela de leitura: SPI(1) - mantenha o cartao junto a antena.
-SPI(1) tentativas: 53 UID validado: False
-SoftSPI VersionReg: 0xff
-Janela de leitura: SoftSPI - mantenha o cartao junto a antena.
-SoftSPI tentativas: 53 UID validado: False
-NENHUM UID VALIDADO nesta tentativa. Isso nao prova defeito do cartao.

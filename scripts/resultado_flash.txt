@@ -1,1 +1,0 @@
-cp firmware\micropython\main_network.py :main.py

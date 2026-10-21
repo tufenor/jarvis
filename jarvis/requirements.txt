@@ -1,5 +1,0 @@
-openwakeword
-faster-whisper
-sounddevice
-numpy
-onnxruntime

@@ -1,4 +1,0 @@
-openwakeword
-sounddevice
-numpy
-onnxruntime
