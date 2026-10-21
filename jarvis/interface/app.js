@@ -76,6 +76,8 @@
     var a = r.agente, p = r.placa, s = r.sistema;
     mostrarEstado(a.estado, a.detalhe);
     $("ultima-fala").textContent = a.ultima_fala || "—";
+    $("rotulo-falante").textContent = a.falante ? a.falante.toUpperCase() : "VOCÊ";
+    $("v-vozes").textContent = (r.vozes && r.vozes.length) ? r.vozes.join(", ") : "nenhuma";
     $("ultima-resposta").textContent = a.ultima_resposta || "—";
 
     indicador("ind-placa", p.online, p.online ? "ONLINE" : "OFFLINE");

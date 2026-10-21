@@ -23,8 +23,21 @@ PALAVRAS_SIM = {"sim", "confirmo", "confirma", "confirmado", "pode", "claro", "i
 
 NAO_ENTENDI = "Não entendi o pedido com segurança. Pode repetir de outro jeito?"
 
-ESPERA_PEDIDO_S = 8      # depois de "Jarvis" sozinho, quanto tempo espera o pedido
-CONVERSA_ABERTA_S = 6    # depois de responder, aceita continuação sem dizer "Jarvis"
+CONVERSA_ABERTA_S = 30   # conversa segue aberta (sem repetir "Jarvis") até esse silêncio
+
+ENCERRAR = re.compile(r"\b(obrigad[oa]|pode ir|dispensado|tchau|valeu|so isso|e so isso|encerra(r)? (a )?conversa)\b")
+APRENDER_VOZ = re.compile(r"\b(aprend[ea]|cadastr[ae]|grav[ae]|memoriz[ae]|conhec[ae])\b.*\bvoz\b")
+ESQUECER_VOZ = re.compile(r"\b(esquec[ea]|apag[ae]|remov[ae]|delet[ae])\b.*\bvoz\b")
+QUEM_SOU = re.compile(r"\bquem (sou eu|e que esta falando|esta falando|ta falando|fala)\b")
+CANCELAR = re.compile(r"^\W*(cancela|cancelar|deixa pra la|esquece)\b")
+
+
+def extrair_nome(texto):
+    """'Meu nome é Gabriel Souza.' -> 'Gabriel Souza'."""
+    t = re.sub(r"(?i)^\W*(o )?(meu nome (e|é)|eu sou o?a?|eu me chamo|me chamo|sou o?a?|pode me chamar de)\s+",
+               "", texto.strip())
+    palavras = re.findall(r"[A-Za-zÀ-ÿ]+", t)[:3]
+    return " ".join(p.capitalize() for p in palavras)
 
 # Troca de tela é comando de reflexo: resolvido aqui, sem gastar uma ida ao cérebro.
 COMANDOS_TELA = [
@@ -54,17 +67,24 @@ def eh_confirmacao(texto):
 
 
 class Agente(AgenteSimulado):
-    def __init__(self, painel, cerebro, ferramentas, voz=None, ouvinte=None, janela=None):
+    def __init__(self, painel, cerebro, ferramentas, voz=None, ouvinte=None, janela=None,
+                 conversa_s=CONVERSA_ABERTA_S):
         super().__init__(painel)
         self.cerebro = cerebro
         self.ferramentas = ferramentas
         self.voz = voz
         self.ouvinte = ouvinte
         self.janela = janela
+        self.locutores = getattr(ouvinte, "locutores", None)
+        self.conversa_s = conversa_s
         self.pendente = None
         self.ultimo_pedido = 0.0
-        self.esperando_pedido_ate = 0.0
-        self.conversa_aberta_ate = 0.0
+        # Conversa aberta: depois do primeiro "Jarvis", o microfone segue valendo
+        # sem repetir o nome até ficar `conversa_s` em silêncio. "dono" é quem
+        # chamou: se a voz dele é conhecida, só ele continua a conversa.
+        self.conversa = None
+        self.falante_atual = None
+        self.cadastro = None
         self.ultima_atividade = time.monotonic()
         self.loop = None
         self.audio_chamado = None
@@ -74,49 +94,92 @@ class Agente(AgenteSimulado):
     def ligar_voz(self, loop):
         """Chamado dentro do loop do servidor: liga o microfone às corrotinas."""
         self.loop = loop
+        self.painel.vozes = self.locutores.nomes() if self.locutores else []
+        if self.ouvinte:
+            self.ouvinte.ao_texto = lambda t, a=None, f=None: loop.call_soon_threadsafe(
+                self._ao_ouvir_na_thread, t, a, f)
+            self.ouvinte.ao_nivel = self._nivel_do_microfone
+            self.ouvinte.ao_interromper = lambda: loop.call_soon_threadsafe(self._interrompido)
+        asyncio.ensure_future(self._preparar_voz())
+
+    async def _preparar_voz(self):
         if self.voz:
             # Pré-sintetiza a resposta ao chamado: ela precisa sair na hora.
-            self.audio_chamado = self.voz.sintetizar("Pois não, senhor?")
+            self.audio_chamado = await asyncio.to_thread(self.voz.sintetizar, "Pois não, senhor?")
         if self.ouvinte:
-            self.ouvinte.ao_texto = lambda t: loop.call_soon_threadsafe(self._ao_ouvir_na_thread, t)
-            self.ouvinte.ao_nivel = self._nivel_do_microfone
             self.ouvinte.iniciar()
 
-    def _ao_ouvir_na_thread(self, texto):
-        asyncio.ensure_future(self.ao_ouvir(texto))
+    def _ao_ouvir_na_thread(self, texto, audio=None, falante=None):
+        asyncio.ensure_future(self.ao_ouvir(texto, audio, falante))
 
     def _nivel_do_microfone(self, valor):
-        # Só interessa ao núcleo enquanto ele está de fato ouvindo um pedido.
+        # Só interessa ao núcleo enquanto ele está de fato ouvindo.
         if self.loop and self.painel.agente["estado"] == "ouvindo":
             asyncio.run_coroutine_threadsafe(self.painel.enviar_nivel(valor), self.loop)
 
-    async def ao_ouvir(self, texto):
+    def _interrompido(self):
+        if self.voz:
+            self.voz.parar()
+        self.painel.registrar("sistema", "Interrompido: você começou a falar")
+        self._renovar_conversa()
+
+    # ---- conversa ------------------------------------------------------------------
+
+    def conversa_ativa(self):
+        return bool(self.conversa) and time.monotonic() < self.conversa["ate"]
+
+    def _renovar_conversa(self, dono=None):
+        dono = dono or (self.conversa or {}).get("dono")
+        self.conversa = {"dono": dono, "ate": time.monotonic() + self.conversa_s}
+
+    async def _fechar_conversa_quando_parada(self):
+        while self.conversa_ativa():
+            await asyncio.sleep(max(0.2, self.conversa["ate"] - time.monotonic()))
+        if self.conversa and self.painel.agente["estado"] == "ouvindo":
+            self.conversa = None
+            await self._mudar("repouso", "aguardando comando")
+
+    async def _ouvindo_em_conversa(self):
+        await self._mudar("ouvindo", "conversa aberta — pode falar sem dizer Jarvis")
+        asyncio.ensure_future(self._fechar_conversa_quando_parada())
+
+    async def ao_ouvir(self, texto, audio=None, falante=None):
         from .ouvinte import separar_chamado
-        agora = time.monotonic()
         chamou, pedido = separar_chamado(texto)
-        livre = agora < self.esperando_pedido_ate or agora < self.conversa_aberta_ate or self.pendente
+        aberta = self.conversa_ativa() or self.pendente or self.cadastro
         if not chamou:
-            if not livre:
+            if not aberta:
                 return  # conversa da sala, TV, etc.: não é com o JARVIS
+            dono = (self.conversa or {}).get("dono")
+            if dono and falante and falante != dono and not self.cadastro:
+                return  # outra pessoa conhecida falando: a conversa é de quem chamou
             pedido = texto.strip()
-        self.esperando_pedido_ate = 0.0
-        self.ultima_atividade = agora
+        self.ultima_atividade = time.monotonic()
+        self.falante_atual = falante
+        self.painel.agente["falante"] = falante
+        self._renovar_conversa(falante if chamou else None)
         if chamou and self.janela:
             await asyncio.to_thread(self.janela.chamar)
+
+        if self.cadastro:
+            await self._passo_cadastro(pedido, audio)
+            return
+        if ENCERRAR.search(sem_acento(pedido.lower())) and len(pedido.split()) <= 5:
+            self.conversa = None
+            await self._responder("Às ordens.")
+            return
         if not pedido:
             await self._esperar_pedido()
             return
         self.processar(pedido)
 
     async def _esperar_pedido(self):
-        self.esperando_pedido_ate = time.monotonic() + ESPERA_PEDIDO_S
+        if not self.conversa_ativa():
+            self._renovar_conversa()
         await self._mudar("ouvindo", "pode falar")
         if self.voz and self.audio_chamado is not None:
             await self._tocar(self.audio_chamado)
-            self.esperando_pedido_ate = time.monotonic() + ESPERA_PEDIDO_S
-        await asyncio.sleep(ESPERA_PEDIDO_S)
-        if self.painel.agente["estado"] == "ouvindo" and time.monotonic() >= self.esperando_pedido_ate:
-            await self._mudar("repouso", "aguardando comando")
+        await self._ouvindo_em_conversa()
 
     async def _tocar(self, audio):
         def nivel(v):
@@ -124,10 +187,70 @@ class Agente(AgenteSimulado):
         if self.ouvinte:
             self.ouvinte.silenciar(True)
         try:
-            await asyncio.to_thread(self.voz.tocar, audio, nivel)
+            referencia = self.ouvinte.eco.registrar_referencia if self.ouvinte else None
+            await asyncio.to_thread(self.voz.tocar, audio, nivel, referencia)
         finally:
             if self.ouvinte:
                 await asyncio.to_thread(self.ouvinte.silenciar, False)
+
+    # ---- vozes conhecidas ------------------------------------------------------------
+
+    async def _comando_de_voz(self, texto):
+        """Cadastro, esquecimento e 'quem sou eu'. Devolve True se tratou."""
+        limpo = sem_acento(texto.lower())
+        if APRENDER_VOZ.search(limpo):
+            if not self.locutores or not self.ouvinte:
+                await self._responder("O cadastro de voz só funciona com o microfone ligado.")
+            else:
+                self.cadastro = {"etapa": "nome", "nome": None, "audios": []}
+                await self._responder("Claro. Qual é o seu nome?")
+            return True
+        if ESQUECER_VOZ.search(limpo):
+            if self.locutores and self.falante_atual and self.locutores.esquecer(self.falante_atual):
+                self.painel.vozes = self.locutores.nomes()
+                self.painel.registrar("sistema", f"Voz de {self.falante_atual} apagada")
+                await self._responder(f"Pronto, esqueci a voz de {self.falante_atual}.")
+            else:
+                await self._responder("Não reconheci sua voz, então não há nada para esquecer.")
+            return True
+        if QUEM_SOU.search(limpo):
+            if self.falante_atual:
+                await self._responder(f"Pela voz, é {self.falante_atual}.")
+            else:
+                await self._responder("Não reconheço essa voz. Diga: Jarvis, aprende minha voz.")
+            return True
+        return False
+
+    async def _passo_cadastro(self, texto, audio):
+        c = self.cadastro
+        if CANCELAR.search(sem_acento(texto.lower())):
+            self.cadastro = None
+            await self._responder("Cadastro cancelado.")
+            return
+        if c["etapa"] == "nome":
+            nome = extrair_nome(texto)
+            if not nome:
+                await self._responder("Não entendi o nome. Pode repetir?")
+                return
+            c.update(etapa="frases", nome=nome)
+            if audio is not None and len(audio) >= 16000:
+                c["audios"].append(audio)
+            await self._responder(f"Prazer, {nome}. Agora diga três frases quaisquer, uma de cada vez.")
+            return
+        if audio is None or len(audio) < 16000:
+            await self._responder("Fale um pouco mais longo, por favor.")
+            return
+        c["audios"].append(audio)
+        faltam = 4 - len(c["audios"])
+        if faltam > 0:
+            await self._responder("Mais uma." if faltam == 1 else "Ótimo. Outra frase.")
+            return
+        await asyncio.to_thread(self.locutores.cadastrar, c["nome"], c["audios"])
+        self.cadastro = None
+        self.falante_atual = c["nome"]
+        self.painel.vozes = self.locutores.nomes()
+        self.painel.registrar("sistema", f"Voz de {c['nome']} cadastrada")
+        await self._responder(f"Pronto, {c['nome']}. A partir de agora reconheço a sua voz.")
 
     async def verificar_cerebro(self):
         ok, motivo = await self.cerebro.disponivel()
@@ -140,7 +263,8 @@ class Agente(AgenteSimulado):
     async def cancelar(self):
         if self.voz:
             self.voz.parar()
-        self.esperando_pedido_ate = self.conversa_aberta_ate = 0.0
+        self.conversa = None
+        self.cadastro = None
         if self.pendente:
             self.cerebro.desfazer(self.pendente["marca"])
             self.pendente = None
@@ -169,6 +293,9 @@ class Agente(AgenteSimulado):
             await self._resolver_confirmacao(texto)
             return
 
+        if await self._comando_de_voz(texto):
+            return
+
         qual = comando_de_tela(texto) if self.janela else None
         if qual:
             numero = await asyncio.to_thread(self.janela.mudar, qual)
@@ -191,7 +318,9 @@ class Agente(AgenteSimulado):
         marca = self.cerebro.marcar()
         try:
             await self._mudar("pensando", f"consultando {self.cerebro.nome}")
-            passo = await self._consultar(self.cerebro.falar(texto))
+            # O nome de quem fala vai junto: o modelo pode tratar cada um pelo nome.
+            entrada = f"[{self.falante_atual}] {texto}" if self.falante_atual else texto
+            passo = await self._consultar(self.cerebro.falar(entrada))
             await self._rodadas(passo, marca)
         except asyncio.CancelledError:
             # Interrompido no meio: o histórico não pode ficar com pergunta sem resposta.
@@ -292,11 +421,11 @@ class Agente(AgenteSimulado):
             audio = await asyncio.to_thread(self.voz.sintetizar, texto)
             await self._mudar("respondendo", "falando")
             await self._tocar(audio)
-            # Janela curta para continuar a conversa ("e amanhã?") sem repetir o nome.
-            self.conversa_aberta_ate = time.monotonic() + CONVERSA_ABERTA_S
-            if self.pendente:
-                self.conversa_aberta_ate = time.monotonic() + VALIDADE_CONFIRMACAO_S
-            await self._mudar("repouso", detalhe_final)
+            if self.conversa is not None or self.pendente or self.cadastro:
+                self._renovar_conversa()
+                await self._ouvindo_em_conversa()
+            else:
+                await self._mudar("repouso", detalhe_final)
             return
         await self._mudar("respondendo", "respondendo (sem voz neste modo)")
         # Sem voz ainda: o núcleo fica no estado "respondendo" o tempo que a

@@ -61,8 +61,11 @@ class Fala:
         audio = np.concatenate(partes).astype(np.float32) / 32768.0
         return tratar(audio, self.sr, self.efeito).astype(np.float32)
 
-    def tocar(self, audio, ao_nivel=None):
-        """Toca bloqueando a thread; chama ao_nivel(0..1) a cada 50 ms para o núcleo."""
+    def tocar(self, audio, ao_nivel=None, ao_referencia=None):
+        """Toca bloqueando a thread; chama ao_nivel(0..1) a cada 50 ms para o núcleo.
+
+        ao_referencia(rms) recebe a energia real do que está saindo, para o
+        ouvinte saber o quanto de eco esperar no microfone."""
         import sounddevice as sd
 
         self.parar_evento.clear()
@@ -72,8 +75,11 @@ class Fala:
                 if self.parar_evento.is_set():
                     break
                 bloco = audio[i:i + passo]
+                rms = float(np.sqrt(np.mean(bloco ** 2)))
+                if ao_referencia:
+                    ao_referencia(rms)
                 if ao_nivel:
-                    ao_nivel(min(1.0, float(np.sqrt(np.mean(bloco ** 2))) * 4.5))
+                    ao_nivel(min(1.0, rms * 4.5))
                 saida.write(bloco.reshape(-1, 1))
         if ao_nivel:
             ao_nivel(0.0)

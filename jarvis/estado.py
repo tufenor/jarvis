@@ -27,6 +27,7 @@ class Painel:
             "detalhe": "aguardando comando",
             "ultima_fala": "",
             "ultima_resposta": "",
+            "falante": None,
             "desde": agora_iso(),
         }
         self.cerebro = {"nome": nome_cerebro, "online": True, "motivo": ""}
@@ -44,6 +45,7 @@ class Painel:
         self.atividade = deque(maxlen=60)
         self.clientes = set()
         self.recursos = {"luz": True, "voz": False, "microfone": False}
+        self.vozes = []
 
     # ---- mudanças -------------------------------------------------------
 
@@ -92,6 +94,7 @@ class Painel:
             "placa": dict(self.placa),
             "sistema": {**self.sistema, "ligado_ha_s": int(time.time() - self.inicio)},
             "recursos": dict(self.recursos),
+            "vozes": list(self.vozes),
             "alertas": self.alertas(),
             "atividade": list(self.atividade),
         }

@@ -18,7 +18,7 @@ conforme o estado.
 ```bat
 INICIAR_JARVIS.bat                 :: aplicativo completo (janela + microfone + voz)
 .venv\Scripts\python.exe -m jarvis --servidor   :: só o painel em http://localhost:8080
-.venv\Scripts\python.exe -m unittest discover -s tests   :: testes (85, todos verdes)
+.venv\Scripts\python.exe -m unittest discover -s tests   :: testes (101, todos verdes)
 ```
 
 - Python 3.12 em `C:\JARVIS\.venv`. Dependências em `jarvis/requirements.txt`.
@@ -38,7 +38,8 @@ INICIAR_JARVIS.bat                 :: aplicativo completo (janela + microfone + 
 | `agente.py` | Laço pedido → cérebro → ferramentas → resposta; confirmação de ação perigosa; "não entendi"; chamado por voz; comandos de tela por regex |
 | `cerebro.py` | `CerebroAnthropic` e `CerebroOllama` atrás da mesma interface (`falar`, `devolver`, `marcar`, `desfazer`) |
 | `ferramentas.py` | Ferramentas permitidas (lista fechada) + validação de argumentos |
-| `ouvinte.py` | Microfone sempre aberto: Silero VAD → faster-whisper (GPU) → só reage se ouvir "Jarvis" |
+| `ouvinte.py` | Microfone sempre aberto: Silero VAD → faster-whisper (GPU) → só reage se ouvir "Jarvis"; `DetectorEco` decide quando alguém interrompe a fala do JARVIS |
+| `locutores.py` | Quem está falando (impressão de voz, sherpa-onnx); cadastro em `dados/vozes.json` |
 | `fala.py` | Voz: Piper pt-BR + tratamento leve "de IA" |
 | `janela.py` | Janela sem moldura; troca de monitor |
 | `placa.py` | Cliente HTTP da ESP32 (192.168.0.7) |
@@ -95,6 +96,12 @@ com o Windows via `agente/`), `firmware/micropython/` (código da ESP32),
   `thinking: disabled` (dão erro 400 nesse modelo).
 - Escrever regex por heredoc/script: cuidado com `\b` virando caractere de
   backspace (aconteceu em `agente.py`).
+
+- **Interrupção:** impressão de voz NÃO distingue o eco do JARVIS de outra pessoa
+  (medido: 0,71–0,81 vs 0,59–0,81). Use energia vs. referência (`DetectorEco`).
+  Teste com eco gravado de verdade, nunca só com síntese digital.
+- **Conversa:** depois do primeiro "Jarvis" o microfone segue valendo até 30 s
+  de silêncio; "obrigado/tchau" encerra.
 
 ## Estado atual (21/10/2026)
 

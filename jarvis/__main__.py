@@ -81,7 +81,16 @@ def main():
     v = config["voz"]
     voz = Fala(v["modelo"], velocidade=v["velocidade"], efeito=v["efeito"])
     m = config["microfone"]
-    ouvinte = Ouvinte(ao_texto=lambda t: None, microfone=m["nome"], modelo=m["whisper"])
+    ouvinte = Ouvinte(ao_texto=lambda *a: None, microfone=m["nome"], modelo=m["whisper"])
+    try:
+        from .locutores import Locutores
+        cv = config.get("vozes", {})
+        ouvinte.locutores = Locutores(limiar=cv.get("limiar", 0.55))
+        ouvinte.eco.razao = cv.get("razao_interrupcao", 1.6)
+    except Exception as exc:
+        # Sem o modelo de voz o JARVIS funciona, só não reconhece pessoas nem é interrompido.
+        import logging
+        logging.warning("reconhecimento de voz desligado: %s", exc)
     janela = Janela(config.get("janela", {}))
 
     app = criar_app(config, voz=voz, ouvinte=ouvinte, janela=janela)

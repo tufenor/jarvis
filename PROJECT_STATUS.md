@@ -293,3 +293,13 @@ Observacao de 90 s pela rede, 18 leituras a cada 5 s, com o usuario orientado a 
 - Luz desligada por config (`recursos.luz: false`): só DHT11 e PIR ficam na placa.
 - 85 testes passando. Primeiro uso real: "Jarvis, abre o Google" dito no quarto → abriu em ~5 s.
 - `GET /api/diagnostico` mostra o estado do microfone e do Whisper (o que foi ouvido fica só em memória).
+
+## Conversa contínua, interrupção e reconhecimento de voz (21/10/2026)
+
+- CONVERSA CONTÍNUA: depois do primeiro "Jarvis" o microfone segue valendo sem repetir o nome, até 30 s de silêncio (`config.json → conversa.aberta_s`). "Obrigado", "tchau", "só isso" encerram. Se a voz de quem chamou é conhecida, outra pessoa conhecida não continua a conversa dele.
+- INTERRUPÇÃO (barge-in): o microfone fica aberto enquanto o JARVIS fala; se alguém fala por cima, a fala para na hora e ele escuta. Implementado em `ouvinte.DetectorEco`.
+- DESCOBERTA: impressão de voz NÃO separa o eco do JARVIS de uma interrupção. Medido no quarto: a voz dele ouvida pelo microfone dá 0,71–0,81 de semelhança com ela mesma; vozes de outras pessoas dão 0,59–0,81 (a acústica pesa mais que o timbre). Solução: comparar a energia do microfone com a energia esperada do eco, sabendo o que está tocando (`Fala.tocar(..., ao_referencia)`). O ganho do eco é aprendido na hora (mediana das últimas leituras).
+- AJUSTE medido com 3 gravações reais só de eco: razão 1,6 e 6 blocos → 0 falsos alarmes e detecta voz a partir de ~1,5x o volume do eco (`vozes.razao_interrupcao`). Com razão 2,5 só detectava a 4x. LIMITAÇÃO: sem fone, voz fraca ou longe do microfone pode não interromper; headset resolve.
+- QUEM FALA: `jarvis/locutores.py` (sherpa-onnx + WeSpeaker ResNet34, `modelos/locutor/`, ~0,14 s por voz). Comandos: "Jarvis, aprende minha voz" (pergunta o nome e pede 3 frases), "Jarvis, esquece minha voz", "quem sou eu?". Só a impressão (256 números) é salva em `dados/vozes.json` (fora do git); o áudio é descartado. O nome de quem falou vai ao modelo como `[Nome] pedido`.
+- NÃO TESTADO com humanos: o cadastro por voz de ponta a ponta, a precisão de reconhecer duas pessoas reais, e a interrupção com voz real (só simulada digitalmente sobre eco gravado de verdade).
+- 101 testes passando (16 novos em `tests/test_vozes.py`).

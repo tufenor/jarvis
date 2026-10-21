@@ -8,6 +8,7 @@ vez — "Jarvis, abre o YouTube" — sem esperar o bipe.
 
 Tudo roda local. Áudio que não contém "Jarvis" é descartado na hora.
 """
+import collections
 import os
 import queue
 import re
@@ -44,6 +45,59 @@ def preparar_cuda():
         os.add_dll_directory(str(pasta))
 
 
+class DetectorEco:
+    """Separa "o JARVIS se ouvindo no alto-falante" de "alguém falando por cima".
+
+    Impressão de voz não serve para isso (medido: a voz dele ouvida pelo
+    microfone fica entre 0,71 e 0,81 de semelhança com ela mesma, e vozes de
+    outras pessoas entre 0,59 e 0,81 — a acústica do quarto pesa mais que o
+    timbre). Mas o JARVIS sabe exatamente o que está tocando: compara a
+    energia que o microfone ouve com a energia esperada do próprio eco.
+
+    O ganho (quanto do volume tocado volta ao microfone) é aprendido na hora,
+    pela mediana das últimas leituras: depende do volume e do quarto, e muda.
+    """
+
+    def __init__(self, ganho=0.15, razao=1.6, blocos_min=6, historico_s=0.8, piso=0.004):
+        self.ganho = ganho
+        self.razao = razao
+        self.blocos_min = blocos_min
+        self.historico_s = historico_s
+        self.piso = piso
+        self.referencia = collections.deque()
+        self.razoes = collections.deque(maxlen=100)
+        self.acima = 0
+
+    def registrar_referencia(self, rms, t=None):
+        t = time.monotonic() if t is None else t
+        self.referencia.append((t, rms))
+        while self.referencia and t - self.referencia[0][0] > self.historico_s:
+            self.referencia.popleft()
+
+    def referencia_maxima(self):
+        # Máximo da janela, não o valor de agora: o som leva ~0,1–0,3 s para
+        # sair do alto-falante e voltar pelo microfone.
+        return max((r for _, r in list(self.referencia)), default=0.0)
+
+    def zerar(self):
+        self.referencia.clear()
+        self.acima = 0
+
+    def processar(self, rms_mic, fala_no_bloco):
+        """Um bloco do microfone enquanto o JARVIS fala. True = interrupção."""
+        ref = self.referencia_maxima()
+        esperado = self.ganho * ref + self.piso
+        if fala_no_bloco and ref > 0.02:
+            self.razoes.append(rms_mic / ref)
+            if len(self.razoes) >= 30:
+                self.ganho = min(0.5, max(0.01, float(np.median(self.razoes))))
+        if fala_no_bloco and rms_mic > esperado * self.razao:
+            self.acima += 1
+        else:
+            self.acima = max(0, self.acima - 1)
+        return self.acima >= self.blocos_min
+
+
 def sem_acento(texto):
     return "".join(c for c in unicodedata.normalize("NFD", texto) if unicodedata.category(c) != "Mn")
 
@@ -78,8 +132,9 @@ class VAD:
 class Ouvinte:
     """Threads de captura e transcrição. Fala com o resto por callbacks.
 
-    ao_texto(texto)  — cada transcrição (já filtrada pelo chamado, ver Agente)
-    ao_nivel(v)      — volume 0..1 do microfone, ~30 vezes por segundo
+    ao_texto(texto, audio, falante) — cada transcrição; falante = nome cadastrado ou None
+    ao_nivel(v)                     — volume 0..1 do microfone, ~30 vezes por segundo
+    ao_interromper()                — alguém começou a falar por cima do JARVIS
     """
 
     def __init__(self, ao_texto, ao_nivel=None, microfone="Microphone (Realtek(R) Audio)",
@@ -91,7 +146,12 @@ class Ouvinte:
         self.dispositivo = dispositivo
         self.blocos = queue.Queue(maxsize=400)
         self.trechos = queue.Queue(maxsize=8)
-        self.mudo = threading.Event()   # ligado enquanto o JARVIS fala: não ouvir a si mesmo
+        # Ligado enquanto o JARVIS fala. O microfone continua ouvindo (para poder
+        # ser interrompido); o eco da própria voz é filtrado pelo DetectorEco.
+        self.falando = threading.Event()
+        self.locutores = None
+        self.ao_interromper = None
+        self.eco = DetectorEco()
         self.parar = threading.Event()
         self.erro = None
         # Diagnóstico (só em memória; nada do que é ouvido vai para disco).
@@ -105,14 +165,14 @@ class Ouvinte:
         threading.Thread(target=self._capturar, name="microfone", daemon=True).start()
 
     def silenciar(self, ligado):
+        """ligado=True enquanto o JARVIS fala."""
         if ligado:
-            self.mudo.set()
+            self.eco.zerar()
+            self.falando.set()
         else:
-            # Folga para o eco da última sílaba sair da sala antes de voltar a ouvir.
+            # Folga para o eco da última sílaba sair da sala antes de voltar ao normal.
             time.sleep(0.25)
-            while not self.blocos.empty():
-                self.blocos.get_nowait()
-            self.mudo.clear()
+            self.falando.clear()
 
     # ---- captura + VAD ----------------------------------------------------------
 
@@ -131,11 +191,10 @@ class Ouvinte:
             self.estado["microfone"] = f"aberto ({sd.query_devices(dispositivo)['name'] if dispositivo is not None else 'padrão'})"
 
             def receber(indata, frames, tempo, status):
-                if not self.mudo.is_set():
-                    try:
-                        self.blocos.put_nowait(indata[:, 0].copy())
-                    except queue.Full:
-                        pass  # transcrição atrasada: melhor perder áudio que travar a captura
+                try:
+                    self.blocos.put_nowait(indata[:, 0].copy())
+                except queue.Full:
+                    pass  # transcrição atrasada: melhor perder áudio que travar a captura
 
             with sd.InputStream(samplerate=SR, blocksize=BLOCO, channels=1, dtype="float32",
                                 device=dispositivo, callback=receber):
@@ -151,6 +210,7 @@ class Ouvinte:
         n_pre = int(PRE_ROLL_S * SR / BLOCO)
         n_fim = int(SILENCIO_FIM_S * SR / BLOCO)
         n_max = int(FALA_MAX_S * SR / BLOCO)
+        escuta = []                       # fala captada enquanto o JARVIS fala
         while not self.parar.is_set():
             try:
                 bloco = self.blocos.get(timeout=0.5)
@@ -159,6 +219,22 @@ class Ouvinte:
             if self.ao_nivel:
                 self.ao_nivel(min(1.0, float(np.sqrt(np.mean(bloco ** 2))) * 12))
             p = vad(bloco)
+
+            if self.falando.is_set():
+                trecho, pre = None, []
+                escuta.append(bloco)
+                escuta = escuta[-int(1.5 * SR / BLOCO):]
+                rms = float(np.sqrt(np.mean(bloco ** 2)))
+                if self.eco.processar(rms, p >= LIMIAR_SILENCIO):
+                    self.falando.clear()
+                    if self.ao_interromper:
+                        self.ao_interromper()
+                    # O que a pessoa já disse vira o começo do próximo trecho.
+                    trecho, silencio = list(escuta[-self.eco.blocos_min * 2:]), 0
+                    escuta = []
+                continue
+            escuta = []
+
             if trecho is None:
                 pre.append(bloco)
                 pre = pre[-n_pre:]
@@ -219,7 +295,10 @@ class Ouvinte:
                 initial_prompt="Jarvis, abre o YouTube. Jarvis, que horas são?",
             )
             texto = " ".join(s.text for s in segmentos).strip()
+            falante = None
+            if texto and self.locutores and len(audio) >= SR // 2:
+                falante, _ = self.locutores.identificar(audio)
             self.estado.update(transcricoes=self.estado["transcricoes"] + 1, ultimo_texto=texto,
-                               ultimo_tempo_s=round(time.monotonic() - inicio, 2))
+                               ultimo_tempo_s=round(time.monotonic() - inicio, 2), ultimo_falante=falante)
             if texto:
-                self.ao_texto(texto)
+                self.ao_texto(texto, audio, falante)

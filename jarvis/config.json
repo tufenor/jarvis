@@ -46,5 +46,12 @@
     "tela_chamada": 0,
     "tela_repouso": 1,
     "repouso_apos_s": 60
+  },
+  "conversa": {
+    "aberta_s": 30
+  },
+  "vozes": {
+    "limiar": 0.55,
+    "razao_interrupcao": 1.6
   }
 }

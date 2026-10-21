@@ -71,7 +71,8 @@ def criar_agente(config, painel, placa, cerebro=None, abrir=None, voz=None, ouvi
     ferramentas = criar_ferramentas(config, placa, janela=janela, **extras)
     cerebro = cerebro or criar_cerebro(config["cerebro"], ferramentas)
     painel.cerebro["nome"] = cerebro.nome
-    return Agente(painel, cerebro, ferramentas, voz=voz, ouvinte=ouvinte, janela=janela)
+    return Agente(painel, cerebro, ferramentas, voz=voz, ouvinte=ouvinte, janela=janela,
+                  conversa_s=config.get("conversa", {}).get("aberta_s", 30))
 
 
 def criar_app(config, placa=None, iniciar_vigias=True, cerebro=None, abrir=None,

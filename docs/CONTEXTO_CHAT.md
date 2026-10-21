@@ -16,6 +16,9 @@ O QUE JÁ FUNCIONA (testado em 21/10/2026)
 - Ferramentas (lista fechada, sem "executar comando livre"): hora/data, abrir
   programa da lista, abrir site, pesquisar no Google, ler sensores da placa,
   acordar PC, suspender PC (só com "sim" falado), mudar a janela de monitor.
+- Conversa contínua: depois do primeiro "Jarvis" o microfone segue valendo (30 s de silêncio
+  fecham); se eu falo por cima, ele para de falar. Reconhece quem fala (cadastro por voz:
+  "Jarvis, aprende minha voz"); só a impressão é guardada, nunca o áudio.
 - Janela fica no monitor 2 em repouso, vem pro 1 quando chamo; "muda de tela"
   e "chega pra lá" trocam na hora.
 - Voz: Piper pt-BR (faber) com leve efeito "de IA". Quero o estilo do JARVIS
