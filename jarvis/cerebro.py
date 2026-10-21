@@ -69,6 +69,32 @@ def carregar_env(caminho):
             os.environ.setdefault(chave.strip(), valor.strip().strip('"'))
 
 
+MAX_STRICT = 20   # limite da API; acima disso ela recusa o pedido inteiro
+
+
+def montar_ferramentas_da_api(ferramentas):
+    """Monta a lista para a API, com `strict` só onde ele vale mais.
+
+    A API aceita no máximo 20 ferramentas com `strict=true`, e o JARVIS já
+    passa disso com as skills ligadas. `strict` não é a nossa garantia de
+    segurança — `ferramentas.validar()` confere tipo, enum, campo obrigatório
+    e campo extra em TODA chamada, antes de executar. Então aqui o `strict`
+    vai para onde um argumento errado dói mais: ações perigosas primeiro,
+    depois as de lista fechada (enum), depois o resto com argumentos.
+    """
+    def prioridade(f):
+        tem_enum = any("enum" in regra for regra in f.propriedades.values())
+        return (not f.perigosa, not tem_enum, not f.propriedades)
+
+    ordenadas = sorted(ferramentas.values(), key=prioridade)
+    com_strict = {f.nome for f in ordenadas[:MAX_STRICT] if f.propriedades}
+    return [
+        {"name": f.nome, "description": f.descricao, "input_schema": f.esquema(),
+         **({"strict": True} if f.nome in com_strict else {})}
+        for f in ferramentas.values()
+    ]
+
+
 class _Base:
     def __init__(self):
         self.historico = []
@@ -98,10 +124,7 @@ class CerebroAnthropic(_Base):
         self.modelo = config["modelo"]
         self.esforco = config.get("esforco", "low")
         self.nome = config.get("nome", self.modelo)
-        self.ferramentas = [
-            {"name": f.nome, "description": f.descricao, "input_schema": f.esquema(), "strict": True}
-            for f in ferramentas.values()
-        ]
+        self.ferramentas = montar_ferramentas_da_api(ferramentas)
         if cliente is None:
             import anthropic
             cliente = anthropic.AsyncAnthropic(max_retries=1, timeout=30)

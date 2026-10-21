@@ -343,3 +343,43 @@ começa no texto já transcrito; some ~0,7 s de VAD + ~0,3–0,5 s de Whisper).
 Piper leva 12,5 s para carregar e 5 s na 1ª síntese — tudo na partida do app.
 
 - 115 testes passando (8 novos: narrador, corte de frases, bip).
+
+## Sistema de skills e acesso amplo ao PC (21/10/2026)
+
+DECISÃO DO USUÁRIO: ele pediu "acesso total ao computador" e, posto diante do risco,
+escolheu o **caminho amplo com freio**: muitas ferramentas específicas + comando
+livre SÓ com confirmação falada. A regra 1 do AGENTS.md ("nunca criar ferramenta de
+executar qualquer comando") passa a ter essa exceção única e vigiada.
+
+- `jarvis/skills.py`: cada pasta em `skills/` com `skill.json` + `skill.py` vira um
+  conjunto de ferramentas. Liga/desliga por voz ("Jarvis, desativa a skill de comando"),
+  persiste em `dados/skills.json`. Skill quebrada se desliga sozinha e não derruba o resto.
+  `permitido: ["Nome"]` no skill.json restringe a skill a vozes cadastradas.
+- SKILLS CRIADAS (22 ferramentas): `sistema` (volume, mudo, mídia, janelas, organizar,
+  digitar, teclas de uma lista, área de transferência, captura de tela), `arquivos`
+  (procurar, listar, abrir, ler texto, criar pasta, renomear, mandar para a Lixeira),
+  `comando` (comando livre), `youtube` (tocar/procurar via yt-dlp, sem login).
+- FREIOS DO COMANDO LIVRE (`skills/comando/skill.py`): o comando é FALADO e mostrado
+  antes; só roda com "sim"; sem shell (shlex), então "; del tudo" vira texto;
+  lista de recusa (del, format, shutdown, reg, diskpart...) inclusive escondidos dentro
+  de powershell; tempo máximo 30 s. Testado de verdade: ipconfig rodou após "sim",
+  "não" não executou, "del C:\Windows" foi recusado.
+- ARQUIVOS: só as pastas pessoais (Desktop, Documentos, Downloads, Imagens, Vídeos,
+  Música). `..` para fora é bloqueado. Apagar é SEMPRE para a Lixeira, nunca definitivo.
+
+### Duas armadilhas da API que derrubaram TODO pedido (erro 400)
+1. Com `strict: true`, a API **recusa `minimum`/`maximum`** (e outras palavras de
+   JSON Schema) num esquema. Faixa de valor tem que ser validada no código.
+2. A API aceita **no máximo 20 ferramentas com `strict`**; com as skills chegamos a 31.
+   `cerebro.montar_ferramentas_da_api()` agora põe `strict` só nas mais sensíveis
+   (perigosas primeiro, depois enum, depois o resto com argumentos). Isso não
+   enfraquece a segurança: `ferramentas.validar()` confere tipo, enum, campo
+   obrigatório e campo extra em TODA chamada, antes de executar — `strict` é
+   otimização, não a garantia.
+   Ambas agora são pegas localmente por `tests/test_skills.py`.
+
+- 135 testes passando (20 novos). PENDENTE: Google Agenda e Drive (precisam que o
+  usuário crie as credenciais OAuth no Google Cloud — agente não cria contas).
+- OBSERVADO: com o microfone aberto, conversa do quarto entra na "conversa aberta"
+  de 30 s e vira pedido ao cérebro (gasta API e gera resposta fora de contexto).
+  O usuário pediu conversa contínua; se incomodar, encurtar `conversa.aberta_s`.

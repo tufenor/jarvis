@@ -39,9 +39,16 @@ class Ferramenta:
     propriedades: dict = field(default_factory=dict)
     obrigatorios: list = field(default_factory=list)
     perigosa: bool = False
-    pergunta_confirmacao: str = ""
+    # Texto fixo, ou função que recebe os argumentos e monta a pergunta —
+    # é assim que o comando livre mostra ao usuário o que vai rodar.
+    pergunta_confirmacao: object = ""
     # Permite ao agente falar o retorno sem pedir ao modelo uma paráfrase.
     resposta_pronta: bool = False
+
+    def perguntar(self, argumentos):
+        if callable(self.pergunta_confirmacao):
+            return self.pergunta_confirmacao(argumentos)
+        return self.pergunta_confirmacao
 
     def esquema(self):
         return {
@@ -109,6 +116,35 @@ def ler_token(caminho):
         return Path(caminho).read_text(encoding="utf-8").strip()
     except OSError:
         return None
+
+
+def criar_ferramentas_de_skills(skills):
+    """Ferramentas que ligam e desligam as próprias skills, por voz."""
+
+    async def listar_skills():
+        partes = []
+        for s in skills.resumo():
+            estado = "ligada" if s["ativa"] else "desligada"
+            if s["erro"]:
+                estado = "com erro"
+            partes.append(f"{s['nome']} ({estado})")
+        return "Skills: " + "; ".join(partes) + "." if partes else "Nenhuma skill instalada."
+
+    async def ligar_skill(skill, ligar):
+        real = skills.ligar(skill, ligar)
+        if real is None:
+            raise ErroFerramenta(f"não achei nenhuma skill chamada '{skill}'")
+        if ligar and skills.skills[real].erro:
+            raise ErroFerramenta(f"a skill {real} tem um erro: {skills.skills[real].erro}")
+        return f"Skill {real} {'ligada' if ligar else 'desligada'}."
+
+    return [
+        Ferramenta("listar_skills", "Diz quais skills existem e quais estão ligadas.",
+                   listar_skills, resposta_pronta=True),
+        Ferramenta("ligar_skill", "Liga ou desliga uma skill pelo nome.", ligar_skill,
+                   {"skill": {"type": "string"}, "ligar": {"type": "boolean"}},
+                   ["skill", "ligar"], resposta_pronta=True),
+    ]
 
 
 def criar_ferramentas(config, placa, abrir=_abrir_padrao, agora=datetime.now, janela=None):

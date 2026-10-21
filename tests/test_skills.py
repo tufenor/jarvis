@@ -1,0 +1,229 @@
+import asyncio
+import json
+import sys
+import tempfile
+import unittest
+from pathlib import Path
+
+ROOT = Path(__file__).resolve().parents[1]
+sys.path.insert(0, str(ROOT))
+sys.path.insert(0, str(ROOT / "tests"))
+
+from jarvis.ferramentas import ErroFerramenta, criar_ferramentas_de_skills
+from jarvis.skills import Skills
+
+SKILL_BOA = '''
+from jarvis.ferramentas import Ferramenta
+
+def criar(contexto):
+    async def oi():
+        return "oi " + contexto["quem"]
+    return [Ferramenta("oi", "diz oi", oi, resposta_pronta=True)]
+'''
+
+SKILL_QUEBRADA = '''
+raise RuntimeError("faltou uma peça")
+'''
+
+
+def montar_pasta(definicoes):
+    """definicoes: {nome: (meta_dict, codigo)}"""
+    tmp = tempfile.TemporaryDirectory()
+    raiz = Path(tmp.name)
+    for nome, (meta, codigo) in definicoes.items():
+        pasta = raiz / nome
+        pasta.mkdir()
+        (pasta / "skill.json").write_text(json.dumps(meta), encoding="utf-8")
+        (pasta / "skill.py").write_text(codigo, encoding="utf-8")
+    return tmp, raiz
+
+
+class CarregadorTests(unittest.TestCase):
+    def test_carrega_skill_ativa_e_passa_o_contexto(self):
+        tmp, raiz = montar_pasta({"saudacao": ({"nome": "saudacao", "descricao": "d"}, SKILL_BOA)})
+        s = Skills({"quem": "Gabriel"}, pasta=raiz, estado={})
+        self.assertEqual(asyncio.run(s.ferramentas()["oi"].funcao()), "oi Gabriel")
+        tmp.cleanup()
+
+    def test_skill_desligada_nao_entrega_ferramenta(self):
+        tmp, raiz = montar_pasta({"saudacao": ({"nome": "saudacao", "ativa": False}, SKILL_BOA)})
+        s = Skills({"quem": "x"}, pasta=raiz, estado={})
+        self.assertEqual(s.ferramentas(), {})
+        tmp.cleanup()
+
+    def test_skill_quebrada_se_desliga_sozinha_sem_derrubar_as_outras(self):
+        tmp, raiz = montar_pasta({
+            "ruim": ({"nome": "ruim"}, SKILL_QUEBRADA),
+            "boa": ({"nome": "boa"}, SKILL_BOA),
+        })
+        s = Skills({"quem": "x"}, pasta=raiz, estado={})
+        self.assertIn("oi", s.ferramentas(), "a skill boa tinha que continuar de pé")
+        self.assertFalse(s.skills["ruim"].ativa)
+        self.assertIn("faltou uma peça", s.skills["ruim"].erro)
+        tmp.cleanup()
+
+    def test_permissao_por_voz(self):
+        tmp, raiz = montar_pasta({"so_dono": ({"nome": "so_dono", "permitido": ["Gabriel"]}, SKILL_BOA)})
+        s = Skills({"quem": "x"}, pasta=raiz, estado={})
+        self.assertIn("oi", s.ferramentas("Gabriel"))
+        self.assertEqual(s.ferramentas("Maria"), {})
+        self.assertEqual(s.ferramentas(None), {})
+        tmp.cleanup()
+
+    def test_ligar_e_desligar_por_nome_parcial(self):
+        tmp, raiz = montar_pasta({"saudacao": ({"nome": "saudacao"}, SKILL_BOA)})
+        estado = {}
+        s = Skills({"quem": "x"}, pasta=raiz, estado=estado)
+        s._salvar_estado = lambda *_: None
+        self.assertEqual(s.ligar("saud", False), "saudacao")
+        self.assertEqual(s.ferramentas(), {})
+        self.assertIsNone(s.ligar("inexistente", True))
+        tmp.cleanup()
+
+
+class FerramentasDeSkillsTests(unittest.TestCase):
+    def setUp(self):
+        self.tmp, raiz = montar_pasta({"saudacao": ({"nome": "saudacao"}, SKILL_BOA)})
+        self.skills = Skills({"quem": "x"}, pasta=raiz, estado={})
+        self.f = {f.nome: f for f in criar_ferramentas_de_skills(self.skills)}
+
+    def tearDown(self):
+        self.tmp.cleanup()
+
+    def test_listar_diz_o_estado(self):
+        self.assertIn("saudacao (ligada)", asyncio.run(self.f["listar_skills"].funcao()))
+
+    def test_ligar_skill_inexistente_explica(self):
+        with self.assertRaises(ErroFerramenta):
+            asyncio.run(self.f["ligar_skill"].funcao(skill="nao existe", ligar=True))
+
+
+class ComandoLivreTests(unittest.TestCase):
+    """A skill mais sensível: o que ela RECUSA importa mais que o que ela faz."""
+
+    def setUp(self):
+        sys.path.insert(0, str(ROOT / "skills" / "comando"))
+        import importlib.util
+        spec = importlib.util.spec_from_file_location(
+            "skill_comando_teste", ROOT / "skills" / "comando" / "skill.py")
+        self.mod = importlib.util.module_from_spec(spec)
+        spec.loader.exec_module(self.mod)
+
+    def test_recusa_comandos_que_apagam_sem_volta(self):
+        for c in ["del C:\\Windows", "format c:", "rmdir /s x", "shutdown /s /t 0",
+                  "reg delete HKLM\\x", "diskpart"]:
+            with self.assertRaises(ErroFerramenta, msg=c):
+                self.mod.analisar(c)
+
+    def test_recusa_destrutivo_escondido_dentro_do_powershell(self):
+        with self.assertRaises(ErroFerramenta):
+            self.mod.analisar("powershell -c rm -r C:\\JARVIS")
+
+    def test_ponto_e_virgula_nao_vira_segundo_comando(self):
+        programa, argumentos = self.mod.analisar("echo ola; del tudo")
+        self.assertEqual(programa, "echo")
+        self.assertIn("del", argumentos, "deve virar argumento literal, nunca outro comando")
+
+    def test_deixa_passar_comando_comum(self):
+        self.assertEqual(self.mod.analisar("ipconfig /all"), ("ipconfig", ["/all"]))
+
+    def test_a_pergunta_de_confirmacao_mostra_o_comando(self):
+        ferramenta = self.mod.criar({})[0]
+        self.assertTrue(ferramenta.perigosa)
+        self.assertIn("ipconfig", ferramenta.perguntar({"comando": "ipconfig /all"}))
+
+
+class ArquivosTests(unittest.TestCase):
+    def setUp(self):
+        import importlib.util
+        spec = importlib.util.spec_from_file_location(
+            "skill_arquivos_teste", ROOT / "skills" / "arquivos" / "skill.py")
+        self.mod = importlib.util.module_from_spec(spec)
+        spec.loader.exec_module(self.mod)
+
+    def test_so_deixa_mexer_nas_pastas_pessoais(self):
+        casa = Path.home()
+        permitidas = [casa / "Documents"]
+        self.assertIsNone(self.mod.dentro_do_permitido(r"C:\Windows\System32", permitidas))
+        self.assertIsNone(self.mod.dentro_do_permitido(casa / "Documents" / ".." / ".." / "Windows", permitidas))
+
+    def test_aceita_caminho_dentro_da_pasta_permitida(self):
+        permitidas = [Path.home() / "Documents"]
+        alvo = self.mod.dentro_do_permitido(Path.home() / "Documents" / "nota.txt", permitidas)
+        self.assertIsNotNone(alvo)
+
+
+if __name__ == "__main__":
+    unittest.main()
+
+
+# Chaves que a API da Anthropic recusa num esquema com strict=true. Custou um
+# JARVIS inteiro fora do ar (erro 400 em TODO pedido) por causa de minimum/maximum.
+PROIBIDAS = {"minimum", "maximum", "exclusiveMinimum", "exclusiveMaximum",
+             "multipleOf", "minLength", "maxLength", "pattern", "format",
+             "minItems", "maxItems", "uniqueItems", "default"}
+
+
+def achar_proibidas(esquema, caminho=""):
+    achadas = []
+    if isinstance(esquema, dict):
+        for chave, valor in esquema.items():
+            if chave in PROIBIDAS:
+                achadas.append(f"{caminho}.{chave}")
+            achadas.extend(achar_proibidas(valor, f"{caminho}.{chave}"))
+    elif isinstance(esquema, list):
+        for i, item in enumerate(esquema):
+            achadas.extend(achar_proibidas(item, f"{caminho}[{i}]"))
+    return achadas
+
+
+class EsquemaAceitoPelaAPITests(unittest.TestCase):
+    """Valida localmente o que antes só a API recusava, já em produção."""
+
+    def todas_as_ferramentas(self):
+        from jarvis.config import carregar
+        from jarvis.ferramentas import criar_ferramentas
+        cfg = carregar()
+        f = criar_ferramentas(cfg, None, abrir=lambda _: None)
+        skills = Skills({"config": cfg, "placa": None, "janela": None,
+                         "painel": None, "abrir": lambda _: None})
+        f.update(skills.ferramentas())
+        f.update({x.nome: x for x in criar_ferramentas_de_skills(skills)})
+        return f
+
+    def test_nenhum_esquema_usa_chave_que_a_api_recusa(self):
+        problemas = []
+        for nome, ferramenta in self.todas_as_ferramentas().items():
+            for chave in achar_proibidas(ferramenta.esquema()):
+                problemas.append(f"{nome}{chave}")
+        self.assertEqual(problemas, [], "a API recusa estas chaves com strict=true")
+
+    def test_todo_campo_obrigatorio_existe_nas_propriedades(self):
+        for nome, ferramenta in self.todas_as_ferramentas().items():
+            faltando = set(ferramenta.obrigatorios) - set(ferramenta.propriedades)
+            self.assertEqual(faltando, set(), f"{nome} exige campo que não declarou")
+
+    def test_toda_ferramenta_tem_descricao(self):
+        for nome, ferramenta in self.todas_as_ferramentas().items():
+            self.assertTrue(ferramenta.descricao.strip(), f"{nome} sem descrição")
+
+    def test_nao_passa_do_limite_de_strict_da_api(self):
+        from jarvis.cerebro import MAX_STRICT, montar_ferramentas_da_api
+        lista = montar_ferramentas_da_api(self.todas_as_ferramentas())
+        strict = [f["name"] for f in lista if f.get("strict")]
+        self.assertLessEqual(len(strict), MAX_STRICT, "a API recusa o pedido inteiro acima disso")
+
+    def test_acoes_perigosas_ficam_entre_as_strict(self):
+        from jarvis.cerebro import montar_ferramentas_da_api
+        ferramentas = self.todas_as_ferramentas()
+        strict = {f["name"] for f in montar_ferramentas_da_api(ferramentas) if f.get("strict")}
+        for nome, f in ferramentas.items():
+            if f.perigosa and f.propriedades:
+                self.assertIn(nome, strict, f"{nome} é perigosa e tem argumento")
+
+    def test_toda_chamada_e_validada_mesmo_sem_strict(self):
+        """strict é otimização; a garantia é validar() rodar sempre."""
+        from jarvis.ferramentas import validar
+        f = self.todas_as_ferramentas()["ajustar_volume"]
+        self.assertIsNotNone(validar(f, {"nivel": 50, "extra": 1}))
+        self.assertIsNotNone(validar(f, {}))

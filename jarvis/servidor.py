@@ -18,7 +18,8 @@ from .agente import Agente
 from .cerebro import carregar_env, criar_cerebro
 from .config import PASTA
 from .estado import Painel, agora_iso
-from .ferramentas import criar_ferramentas
+from .ferramentas import criar_ferramentas, criar_ferramentas_de_skills
+from .skills import Skills
 from .placa import ACOES_LUZ, Placa, agente_energia_no_ar, descrever_erro
 from .simulador import AgenteSimulado
 
@@ -69,10 +70,19 @@ def criar_agente(config, painel, placa, cerebro=None, abrir=None, voz=None, ouvi
         return AgenteSimulado(painel)
     extras = {"abrir": abrir} if abrir else {}
     ferramentas = criar_ferramentas(config, placa, janela=janela, **extras)
+    # Skills entram por cima das ferramentas básicas. Uma skill quebrada é
+    # desligada sozinha pelo carregador, sem derrubar o resto.
+    from .ferramentas import _abrir_padrao
+    contexto = {"config": config, "placa": placa, "janela": janela,
+                "painel": painel, "abrir": abrir or _abrir_padrao}
+    skills = Skills(contexto)
+    ferramentas.update(skills.ferramentas())
+    ferramentas.update({f.nome: f for f in criar_ferramentas_de_skills(skills)})
+    painel.skills = skills.resumo()
     cerebro = cerebro or criar_cerebro(config["cerebro"], ferramentas)
     painel.cerebro["nome"] = cerebro.nome
     return Agente(painel, cerebro, ferramentas, voz=voz, ouvinte=ouvinte, janela=janela,
-                  conversa_s=config.get("conversa", {}).get("aberta_s", 30))
+                  conversa_s=config.get("conversa", {}).get("aberta_s", 30), skills=skills)
 
 
 def criar_app(config, placa=None, iniciar_vigias=True, cerebro=None, abrir=None,

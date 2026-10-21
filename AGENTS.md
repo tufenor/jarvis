@@ -43,6 +43,8 @@ INICIAR_JARVIS.bat                 :: aplicativo completo (janela + microfone + 
 | `fala.py` | Voz: Piper pt-BR + tratamento leve "de IA" |
 | `janela.py` | Janela sem moldura; troca de monitor |
 | `placa.py` | Cliente HTTP da ESP32 (192.168.0.7) |
+| `skills.py` | Carrega `skills/*/skill.py`; liga/desliga por voz; permissão por voz |
+| `narrador.py` | Fala frase a frase enquanto o modelo ainda gera o resto |
 | `simulador.py` | Agente simulado (base do `Agente`; modo `cerebro.tipo = "simulado"`) |
 | `interface/` | `index.html`, `estilo.css`, `app.js`, `nucleo.js` (canvas) |
 | `config.json` | Tudo que é ajustável: cérebro, voz, microfone, telas, programas permitidos |
@@ -53,9 +55,12 @@ com o Windows via `agente/`), `firmware/micropython/` (código da ESP32),
 
 ## Regras que NÃO podem ser quebradas
 
-1. **Nunca** criar ferramenta de "executar qualquer comando"/shell. Só
-   ferramentas específicas; programas só da lista `config.json → programas`;
-   sites só http/https (`normalizar_site`).
+1. Ferramentas são específicas e limitadas: programas só da lista
+   `config.json → programas`; sites só http/https (`normalizar_site`); arquivos
+   só nas pastas pessoais; apagar só para a Lixeira.
+   **EXCEÇÃO ÚNICA, decidida pelo usuário em 21/10/2026:** `skills/comando` roda
+   comando livre, mas SEMPRE com confirmação falada, sem shell (shlex), com lista
+   de recusa para destrutivos e tempo máximo. Não afrouxar esses freios sem ele mandar.
 2. Ação que muda o estado da máquina (suspender, desligar) só roda depois de
    "sim" explícito do usuário (`Ferramenta.perigosa=True`).
 3. Resposta do modelo fora do formato → JARVIS diz que não entendeu. Nunca chutar.
@@ -91,9 +96,14 @@ com o Windows via `agente/`), `firmware/micropython/` (código da ESP32),
   `SoftI2C` a 100 kHz; não varrer GPIO em massa; pino 5V da placa não entrega
   corrente. O servidor HTTP da placa às vezes para de aceitar conexão
   (pendência aberta, causa não investigada).
-- **API Anthropic:** modelo `claude-haiku-5-5`, `output_config.effort="low"`,
-  ferramentas com `strict: true`; não use `tool_choice` forçado nem
-  `thinking: disabled` (dão erro 400 nesse modelo).
+- **API Anthropic:** modelo `claude-haiku-5-5`, `output_config.effort="low"`;
+  não use `tool_choice` forçado nem `thinking: disabled` (erro 400 nesse modelo).
+  Com `strict: true` a API **recusa `minimum`/`maximum`** e aceita **no máximo 20
+  ferramentas strict** — as duas coisas derrubam TODO pedido com 400. Quem decide
+  onde pôr strict é `cerebro.montar_ferramentas_da_api()`; `tests/test_skills.py`
+  pega isso localmente. A garantia de argumento válido é `ferramentas.validar()`,
+  que roda em toda chamada — strict é só otimização.
+  Quando as ferramentas passarem de ~40, migrar para tool search (`defer_loading`).
 - Escrever regex por heredoc/script: cuidado com `\b` virando caractere de
   backspace (aconteceu em `agente.py`).
 

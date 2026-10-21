@@ -46,6 +46,7 @@ class Painel:
         self.clientes = set()
         self.recursos = {"luz": True, "voz": False, "microfone": False}
         self.vozes = []
+        self.skills = []
 
     # ---- mudanças -------------------------------------------------------
 
@@ -95,6 +96,7 @@ class Painel:
             "sistema": {**self.sistema, "ligado_ha_s": int(time.time() - self.inicio)},
             "recursos": dict(self.recursos),
             "vozes": list(self.vozes),
+            "skills": list(self.skills),
             "alertas": self.alertas(),
             "atividade": list(self.atividade),
         }

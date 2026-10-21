@@ -291,8 +291,8 @@ class CerebroAnthropicTests(unittest.TestCase):
             chamadas.append(kw)
             return resposta
         cliente = SimpleNamespace(messages=SimpleNamespace(create=create))
-        f = criar_ferramentas(CONFIG, PlacaFalsa(), abrir=lambda a: None)
-        return CerebroAnthropic({"modelo": "claude-haiku-5-5"}, f, cliente=cliente), chamadas
+        self.ferramentas = criar_ferramentas(CONFIG, PlacaFalsa(), abrir=lambda a: None)
+        return CerebroAnthropic({"modelo": "claude-haiku-5-5"}, self.ferramentas, cliente=cliente), chamadas
 
     def test_le_chamada_de_ferramenta_e_texto(self):
         resp = SimpleNamespace(stop_reason="tool_use", content=[
@@ -303,7 +303,12 @@ class CerebroAnthropicTests(unittest.TestCase):
         passo = asyncio.run(c.falar("temperatura?"))
         self.assertEqual(passo.chamadas[0].nome, "ler_sensores")
         self.assertEqual(passo.texto, "Vou ver.")
-        self.assertTrue(all(t["strict"] for t in chamadas[0]["tools"]))
+        # strict vai só nas mais sensíveis (a API limita a 20); a garantia de
+        # argumento válido é o validar() do agente, que roda em toda chamada.
+        enviadas = chamadas[0]["tools"]
+        perigosas = {f.nome for f in self.ferramentas.values() if f.perigosa and f.propriedades}
+        com_strict = {t["name"] for t in enviadas if t.get("strict")}
+        self.assertTrue(perigosas <= com_strict, "ação perigosa tem que ir com strict")
         self.assertIs(c.historico[-1]["content"], resp.content, "histórico guarda o conteúdo inteiro")
 
     def test_frase_pronta_pula_consulta_e_remove_turno_tool_use_pendente(self):

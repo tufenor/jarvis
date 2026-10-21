@@ -105,13 +105,14 @@ def eh_confirmacao(texto):
 
 class Agente(AgenteSimulado):
     def __init__(self, painel, cerebro, ferramentas, voz=None, ouvinte=None, janela=None,
-                 conversa_s=CONVERSA_ABERTA_S):
+                 conversa_s=CONVERSA_ABERTA_S, skills=None):
         super().__init__(painel)
         self.cerebro = cerebro
         self.ferramentas = ferramentas
         self.voz = voz
         self.ouvinte = ouvinte
         self.janela = janela
+        self.skills = skills
         self.locutores = getattr(ouvinte, "locutores", None)
         self.conversa_s = conversa_s
         self.pendente = None
@@ -448,10 +449,17 @@ class Agente(AgenteSimulado):
                 await self._responder(NAO_ENTENDI)
                 return
 
+            bloqueio = self._bloqueio_de_permissao(passo.chamadas)
+            if bloqueio:
+                self.cerebro.desfazer(marca)
+                self.painel.registrar("sistema", bloqueio)
+                await self._responder(bloqueio)
+                return
+
             perigosas = [c for c in passo.chamadas if self.ferramentas[c.nome].perigosa]
             if perigosas:
                 self.pendente = {"chamadas": passo.chamadas, "marca": marca, "quando": time.monotonic()}
-                pergunta = self.ferramentas[perigosas[0].nome].pergunta_confirmacao
+                pergunta = self.ferramentas[perigosas[0].nome].perguntar(perigosas[0].argumentos)
                 self.painel.registrar("sistema", f"Aguardando confirmação: {perigosas[0].nome}")
                 await self._responder(pergunta + " Diga sim ou não.", detalhe_final="aguardando confirmação")
                 return
@@ -479,6 +487,17 @@ class Agente(AgenteSimulado):
             erro = validar(self.ferramentas[c.nome], c.argumentos)
             if erro:
                 return f"{c.nome}: {erro}"
+        return None
+
+    def _bloqueio_de_permissao(self, chamadas):
+        """Skill restrita a certas vozes: recusa com motivo, em vez de "não entendi"."""
+        if not self.skills:
+            return None
+        for c in chamadas:
+            skill = self.skills.dona_da_ferramenta(c.nome)
+            if skill and not skill.pode_usar(self.falante_atual):
+                quem = self.falante_atual or "uma voz que não reconheço"
+                return f"A skill {skill.nome} não está liberada para {quem}."
         return None
 
     def _resposta_pronta(self, resultados):
@@ -595,6 +614,10 @@ class Agente(AgenteSimulado):
     async def _falha(self, exc):
         """Erro de rede/API vira estado de erro visível, nunca silêncio."""
         self.pendente = None
+        if self.narrador:
+            # Sem isto a tarefa do narrador fica pendurada esperando texto que não vem.
+            self.narrador.cancelar()
+            await self._fechar_narrador()
         bruto = getattr(exc, "message", None) or str(exc)
         detalhe = "o cérebro não respondeu — veja ATIVIDADE"
         # Os casos comuns ganham frase que diz o que fazer; o resto vai cru para o log.
