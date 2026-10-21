@@ -3,3 +3,10 @@ uvicorn[standard]
 httpx
 psutil
 anthropic
+faster-whisper
+sounddevice
+piper-tts
+pywebview
+scipy
+nvidia-cublas-cu12
+nvidia-cudnn-cu12>=9,<10

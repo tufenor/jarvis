@@ -298,3 +298,5 @@ body[data-conectado="false"] .grade { opacity: 0.55; }
   .indicador b { display: none; }
   .comando .botao[type="submit"] { display: none; }
 }
+
+[hidden] { display: none !important; }

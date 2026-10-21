@@ -7,6 +7,7 @@ Três garantias que importam mais que esperteza:
 3. Resposta fora do formato vira "não entendi", nunca um chute.
 """
 import asyncio
+import re
 import time
 import unicodedata
 
@@ -22,6 +23,24 @@ PALAVRAS_SIM = {"sim", "confirmo", "confirma", "confirmado", "pode", "claro", "i
 
 NAO_ENTENDI = "Não entendi o pedido com segurança. Pode repetir de outro jeito?"
 
+ESPERA_PEDIDO_S = 8      # depois de "Jarvis" sozinho, quanto tempo espera o pedido
+CONVERSA_ABERTA_S = 6    # depois de responder, aceita continuação sem dizer "Jarvis"
+
+# Troca de tela é comando de reflexo: resolvido aqui, sem gastar uma ida ao cérebro.
+COMANDOS_TELA = [
+    (re.compile(r"\b(primeira|principal)\b.*\btela\b|\btela (1|um|principal)\b"), "primeira"),
+    (re.compile(r"\bsegunda\b.*\btela\b|\btela (2|dois)\b"), "segunda"),
+    (re.compile(r"\bchega (pra|para) (la|o lado)\b|\bsai da frente\b|\b(muda|mude|troca|troque|passa|passe|vai|joga)\b.*\btela\b|\boutra tela\b"), "outra"),
+]
+
+
+def comando_de_tela(texto):
+    limpo = sem_acento(texto.lower())
+    for padrao, qual in COMANDOS_TELA:
+        if padrao.search(limpo):
+            return qual
+    return None
+
 
 def sem_acento(texto):
     return "".join(c for c in unicodedata.normalize("NFD", texto) if unicodedata.category(c) != "Mn")
@@ -35,12 +54,80 @@ def eh_confirmacao(texto):
 
 
 class Agente(AgenteSimulado):
-    def __init__(self, painel, cerebro, ferramentas):
+    def __init__(self, painel, cerebro, ferramentas, voz=None, ouvinte=None, janela=None):
         super().__init__(painel)
         self.cerebro = cerebro
         self.ferramentas = ferramentas
+        self.voz = voz
+        self.ouvinte = ouvinte
+        self.janela = janela
         self.pendente = None
         self.ultimo_pedido = 0.0
+        self.esperando_pedido_ate = 0.0
+        self.conversa_aberta_ate = 0.0
+        self.ultima_atividade = time.monotonic()
+        self.loop = None
+        self.audio_chamado = None
+
+    # ---- voz: ligação com as threads do microfone ----------------------------
+
+    def ligar_voz(self, loop):
+        """Chamado dentro do loop do servidor: liga o microfone às corrotinas."""
+        self.loop = loop
+        if self.voz:
+            # Pré-sintetiza a resposta ao chamado: ela precisa sair na hora.
+            self.audio_chamado = self.voz.sintetizar("Pois não, senhor?")
+        if self.ouvinte:
+            self.ouvinte.ao_texto = lambda t: loop.call_soon_threadsafe(self._ao_ouvir_na_thread, t)
+            self.ouvinte.ao_nivel = self._nivel_do_microfone
+            self.ouvinte.iniciar()
+
+    def _ao_ouvir_na_thread(self, texto):
+        asyncio.ensure_future(self.ao_ouvir(texto))
+
+    def _nivel_do_microfone(self, valor):
+        # Só interessa ao núcleo enquanto ele está de fato ouvindo um pedido.
+        if self.loop and self.painel.agente["estado"] == "ouvindo":
+            asyncio.run_coroutine_threadsafe(self.painel.enviar_nivel(valor), self.loop)
+
+    async def ao_ouvir(self, texto):
+        from .ouvinte import separar_chamado
+        agora = time.monotonic()
+        chamou, pedido = separar_chamado(texto)
+        livre = agora < self.esperando_pedido_ate or agora < self.conversa_aberta_ate or self.pendente
+        if not chamou:
+            if not livre:
+                return  # conversa da sala, TV, etc.: não é com o JARVIS
+            pedido = texto.strip()
+        self.esperando_pedido_ate = 0.0
+        self.ultima_atividade = agora
+        if chamou and self.janela:
+            await asyncio.to_thread(self.janela.chamar)
+        if not pedido:
+            await self._esperar_pedido()
+            return
+        self.processar(pedido)
+
+    async def _esperar_pedido(self):
+        self.esperando_pedido_ate = time.monotonic() + ESPERA_PEDIDO_S
+        await self._mudar("ouvindo", "pode falar")
+        if self.voz and self.audio_chamado is not None:
+            await self._tocar(self.audio_chamado)
+            self.esperando_pedido_ate = time.monotonic() + ESPERA_PEDIDO_S
+        await asyncio.sleep(ESPERA_PEDIDO_S)
+        if self.painel.agente["estado"] == "ouvindo" and time.monotonic() >= self.esperando_pedido_ate:
+            await self._mudar("repouso", "aguardando comando")
+
+    async def _tocar(self, audio):
+        def nivel(v):
+            asyncio.run_coroutine_threadsafe(self.painel.enviar_nivel(v), self.loop)
+        if self.ouvinte:
+            self.ouvinte.silenciar(True)
+        try:
+            await asyncio.to_thread(self.voz.tocar, audio, nivel)
+        finally:
+            if self.ouvinte:
+                await asyncio.to_thread(self.ouvinte.silenciar, False)
 
     async def verificar_cerebro(self):
         ok, motivo = await self.cerebro.disponivel()
@@ -51,14 +138,21 @@ class Agente(AgenteSimulado):
         return ok
 
     async def cancelar(self):
+        if self.voz:
+            self.voz.parar()
+        self.esperando_pedido_ate = self.conversa_aberta_ate = 0.0
         if self.pendente:
             self.cerebro.desfazer(self.pendente["marca"])
             self.pendente = None
         await super().cancelar()
 
     async def _escutar(self):
-        self.painel.registrar("sistema", "Microfone entra na etapa 3; por enquanto, digite.")
-        await self._mudar("repouso", "microfone ainda não ligado — use a barra de comando")
+        # Botão MIC = o mesmo que dizer "Jarvis" sozinho.
+        if self.ouvinte:
+            await self._esperar_pedido()
+            return
+        self.painel.registrar("sistema", "Microfone desligado neste modo; use a barra de comando.")
+        await self._mudar("repouso", "microfone desligado — use a barra de comando")
 
     # ---- pedido ----------------------------------------------------------
 
@@ -73,6 +167,13 @@ class Agente(AgenteSimulado):
 
         if self.pendente:
             await self._resolver_confirmacao(texto)
+            return
+
+        qual = comando_de_tela(texto) if self.janela else None
+        if qual:
+            numero = await asyncio.to_thread(self.janela.mudar, qual)
+            self.painel.registrar("acao", f"Janela para a tela {numero}")
+            await self._responder("Pronto.")
             return
 
         # Cérebro fora (sem chave, sem internet, Ollama parado): dizer o motivo
@@ -186,7 +287,18 @@ class Agente(AgenteSimulado):
     async def _responder(self, texto, detalhe_final="aguardando comando"):
         self.painel.agente["ultima_resposta"] = texto
         self.painel.registrar("resposta", texto)
-        await self._mudar("respondendo", "respondendo (voz entra na etapa 3)")
+        self.ultima_atividade = time.monotonic()
+        if self.voz:
+            audio = await asyncio.to_thread(self.voz.sintetizar, texto)
+            await self._mudar("respondendo", "falando")
+            await self._tocar(audio)
+            # Janela curta para continuar a conversa ("e amanhã?") sem repetir o nome.
+            self.conversa_aberta_ate = time.monotonic() + CONVERSA_ABERTA_S
+            if self.pendente:
+                self.conversa_aberta_ate = time.monotonic() + VALIDADE_CONFIRMACAO_S
+            await self._mudar("repouso", detalhe_final)
+            return
+        await self._mudar("respondendo", "respondendo (sem voz neste modo)")
         # Sem voz ainda: o núcleo fica no estado "respondendo" o tempo que a
         # frase levaria para ser falada, para o ritmo já ser o de verdade.
         await self._niveis(min(1.2 + len(texto) / 18, 8), lambda t: 0.35)

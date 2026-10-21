@@ -29,5 +29,22 @@
     "chrome": "chrome.exe",
     "discord": "discord:",
     "whatsapp": "whatsapp:"
+  },
+  "recursos": {
+    "luz": false
+  },
+  "voz": {
+    "modelo": "pt_BR-faber-medium",
+    "velocidade": 1.08,
+    "efeito": 1.0
+  },
+  "microfone": {
+    "nome": "Microphone (Realtek(R) Audio)",
+    "whisper": "small"
+  },
+  "janela": {
+    "tela_chamada": 0,
+    "tela_repouso": 1,
+    "repouso_apos_s": 60
   }
 }

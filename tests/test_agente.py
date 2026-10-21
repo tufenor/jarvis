@@ -282,3 +282,90 @@ class CerebroOllamaTests(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+from jarvis.agente import comando_de_tela
+from jarvis.ouvinte import separar_chamado
+
+
+class JanelaFalsa:
+    def __init__(self):
+        self.movimentos = []
+
+    def mudar(self, qual):
+        self.movimentos.append(qual)
+        return 2
+
+    def chamar(self):
+        self.movimentos.append("chamar")
+
+
+class ChamadoTests(unittest.TestCase):
+    def test_reconhece_o_nome_e_separa_o_pedido(self):
+        self.assertEqual(separar_chamado("Jarvis, abre o YouTube."), (True, "abre o YouTube"))
+        self.assertEqual(separar_chamado("Ô Jarbas, que horas são?"), (True, "que horas são"))
+        self.assertEqual(separar_chamado("Jarvis."), (True, ""))
+
+    def test_conversa_sem_o_nome_nao_e_chamado(self):
+        self.assertEqual(separar_chamado("passa o sal por favor"), (False, ""))
+
+    def test_comandos_de_tela(self):
+        casos = {"muda de tela": "outra", "chega pra lá": "outra", "vai pra segunda tela": "segunda",
+                 "joga na primeira tela": "primeira", "abre o youtube": None, "qual a temperatura": None}
+        for frase, esperado in casos.items():
+            self.assertEqual(comando_de_tela(frase), esperado, frase)
+
+
+class OuvirTests(unittest.TestCase):
+    def montar_com_janela(self, passos):
+        agente, cerebro, painel, *_ = montar(passos)
+        agente.janela = JanelaFalsa()
+        return agente, cerebro, painel
+
+    def ouvir(self, agente, *frases):
+        async def tudo():
+            for f in frases:
+                await agente.ao_ouvir(f)
+                if agente.tarefa:
+                    await agente.tarefa
+        asyncio.run(tudo())
+
+    def test_fala_da_sala_sem_o_nome_e_ignorada(self):
+        agente, cerebro, painel = self.montar_com_janela([])
+        self.ouvir(agente, "vamos almoçar agora")
+        self.assertEqual(cerebro.historico, [])
+        self.assertEqual(agente.janela.movimentos, [])
+
+    def test_nome_mais_pedido_chama_a_janela_e_processa(self):
+        agente, cerebro, painel = self.montar_com_janela([Passo(texto="São 14:05.")])
+        self.ouvir(agente, "Jarvis, que horas são?")
+        self.assertEqual(agente.janela.movimentos[0], "chamar")
+        self.assertEqual(cerebro.historico[0], ("user", "que horas são"))
+
+    def test_chega_pra_la_move_a_janela_sem_consultar_o_cerebro(self):
+        agente, cerebro, painel = self.montar_com_janela([])
+        self.ouvir(agente, "Jarvis, chega pra lá")
+        self.assertIn("outra", agente.janela.movimentos)
+        self.assertEqual(cerebro.historico, [])
+
+    def test_resposta_da_confirmacao_vale_sem_repetir_o_nome(self):
+        agente, cerebro, painel = self.montar_com_janela([chamada("suspender_pc"), Passo(texto="Ok.")])
+        executadas = []
+
+        async def suspender():
+            executadas.append(1)
+            return "Suspendendo."
+        agente.ferramentas["suspender_pc"].funcao = suspender
+        self.ouvir(agente, "Jarvis, suspende o computador", "sim")
+        self.assertEqual(executadas, [1])
+
+
+class RecursosTests(unittest.TestCase):
+    def test_luz_desligada_tira_a_ferramenta(self):
+        cfg = dict(CONFIG, recursos={"luz": False})
+        self.assertNotIn("controlar_luz", criar_ferramentas(cfg, PlacaFalsa(), abrir=lambda a: None))
+
+    def test_ferramenta_de_tela_so_existe_com_janela(self):
+        self.assertNotIn("mudar_tela", criar_ferramentas(CONFIG, PlacaFalsa(), abrir=lambda a: None))
+        f = criar_ferramentas(CONFIG, PlacaFalsa(), abrir=lambda a: None, janela=JanelaFalsa())
+        self.assertEqual(asyncio.run(f["mudar_tela"].funcao(tela="outra")), "Janela na tela 2.")

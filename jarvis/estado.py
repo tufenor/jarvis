@@ -43,6 +43,7 @@ class Painel:
         self.sistema = {"cpu": None, "memoria": None, "agente_energia": None}
         self.atividade = deque(maxlen=60)
         self.clientes = set()
+        self.recursos = {"luz": True, "voz": False, "microfone": False}
 
     # ---- mudanças -------------------------------------------------------
 
@@ -90,6 +91,7 @@ class Painel:
             "cerebro": dict(self.cerebro),
             "placa": dict(self.placa),
             "sistema": {**self.sistema, "ligado_ha_s": int(time.time() - self.inicio)},
+            "recursos": dict(self.recursos),
             "alertas": self.alertas(),
             "atividade": list(self.atividade),
         }

@@ -1,5 +1,13 @@
-"""Sobe o centro de comando: python -m jarvis"""
+"""Sobe o JARVIS.
+
+    python -m jarvis               aplicativo completo: janela + microfone + voz
+    python -m jarvis --servidor    só o servidor (painel no navegador/celular), sem voz
+"""
+import argparse
+import os
 import socket
+import threading
+import time
 
 import uvicorn
 
@@ -17,11 +25,55 @@ def ip_na_rede():
             return "127.0.0.1"
 
 
+def esperar_porta(porta, limite_s=20):
+    fim = time.monotonic() + limite_s
+    while time.monotonic() < fim:
+        with socket.socket() as s:
+            if s.connect_ex(("127.0.0.1", porta)) == 0:
+                return True
+        time.sleep(0.2)
+    return False
+
+
 def main():
+    parser = argparse.ArgumentParser(prog="jarvis")
+    parser.add_argument("--servidor", action="store_true", help="sem janela, sem microfone e sem voz")
+    args = parser.parse_args()
+
     config = carregar()
     porta = config["porta"]
     print(f"JARVIS no ar:  http://localhost:{porta}   (celular: http://{ip_na_rede()}:{porta})")
-    uvicorn.run(criar_app(config), host=config["host"], port=porta, log_level="warning")
+
+    if args.servidor:
+        uvicorn.run(criar_app(config), host=config["host"], port=porta, log_level="warning")
+        return
+
+    from .fala import Fala
+    from .janela import Janela
+    from .ouvinte import Ouvinte
+
+    print("Carregando voz e microfone...")
+    v = config["voz"]
+    voz = Fala(v["modelo"], velocidade=v["velocidade"], efeito=v["efeito"])
+    m = config["microfone"]
+    ouvinte = Ouvinte(ao_texto=lambda t: None, microfone=m["nome"], modelo=m["whisper"])
+    janela = Janela(config.get("janela", {}))
+
+    app = criar_app(config, voz=voz, ouvinte=ouvinte, janela=janela)
+    servidor = uvicorn.Server(uvicorn.Config(app, host=config["host"], port=porta, log_level="warning"))
+    threading.Thread(target=servidor.run, name="servidor", daemon=True).start()
+    if not esperar_porta(porta):
+        raise SystemExit("O servidor não subiu na porta %d (outro JARVIS já aberto?)" % porta)
+
+    # A janela do pywebview precisa da thread principal.
+    import webview
+    janela.criar(f"http://127.0.0.1:{porta}/")
+    # Mover antes de a janela existir na tela não tem efeito: espera o "shown".
+    janela.janela.events.shown += lambda: janela.ir_para(janela.tela_repouso)
+    webview.start()
+    # Janela fechada = aplicativo encerrado (as threads de áudio são daemon).
+    servidor.should_exit = True
+    os._exit(0)
 
 
 if __name__ == "__main__":

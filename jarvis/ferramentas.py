@@ -8,6 +8,7 @@ fechada no config.json; sites só com http/https.
 Ferramentas marcadas como `perigosa` mudam o estado da máquina e só rodam
 depois de confirmação explícita do usuário (quem cuida disso é o agente).
 """
+import asyncio
 import os
 import re
 import webbrowser
@@ -108,7 +109,7 @@ def ler_token(caminho):
         return None
 
 
-def criar_ferramentas(config, placa, abrir=_abrir_padrao, agora=datetime.now):
+def criar_ferramentas(config, placa, abrir=_abrir_padrao, agora=datetime.now, janela=None):
     programas = config.get("programas", {})
     url_agente = config["agente_energia"]["url"].rstrip("/")
     caminho_token = config["agente_energia"].get("token", "C:/JARVIS/agente/TOKEN.txt")
@@ -198,6 +199,17 @@ def criar_ferramentas(config, placa, abrir=_abrir_padrao, agora=datetime.now):
         Ferramenta("suspender_pc", "Suspende (põe para dormir) este computador.", suspender_pc,
                    perigosa=True, pergunta_confirmacao="Confirma suspender o computador agora?"),
     ]
+    if janela is not None:
+        async def mudar_tela(tela):
+            numero = await asyncio.to_thread(janela.mudar, tela)
+            return f"Janela na tela {numero}."
+        lista.append(Ferramenta(
+            "mudar_tela", "Move a janela do JARVIS para outro monitor (primeira, segunda ou a outra).",
+            mudar_tela, {"tela": {"type": "string", "enum": ["primeira", "segunda", "outra"]}}, ["tela"]))
+    fora = set()
     if not programas:
-        lista = [f for f in lista if f.nome != "abrir_programa"]
+        fora.add("abrir_programa")
+    if not config.get("recursos", {}).get("luz", True):
+        fora.add("controlar_luz")  # LED desligado da placa: oferecer a ferramenta só geraria erro
+    lista = [f for f in lista if f.nome not in fora]
     return {f.nome: f for f in lista}

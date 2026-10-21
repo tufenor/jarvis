@@ -81,6 +81,11 @@
     indicador("ind-placa", p.online, p.online ? "ONLINE" : "OFFLINE");
     indicador("ind-cerebro", r.cerebro.online, r.cerebro.nome.toUpperCase());
     $("ind-cerebro").title = r.cerebro.online ? "" : (r.cerebro.motivo || "");
+    var rec = r.recursos || {};
+    indicador("ind-mic", !!rec.microfone, rec.microfone ? "ABERTO" : "DESLIGADO");
+    $("versao").textContent = rec.voz ? "VOZ ATIVA · DIGA “JARVIS”" : "MODO TEXTO";
+    $("linha-luz").hidden = rec.luz === false;
+    document.querySelectorAll('[data-acao^="luz"]').forEach(function (b) { b.hidden = rec.luz === false; });
 
     $("v-temp").textContent = p.online ? numero(p.temperatura, 0) : "--";
     $("v-umid").textContent = p.online ? numero(p.umidade, 0) : "--";

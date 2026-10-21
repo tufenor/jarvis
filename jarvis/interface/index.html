@@ -12,12 +12,13 @@
 </head>
 <body>
   <header class="topo">
-    <div class="marca">J.A.R.V.I.S.<span class="versao">ETAPA 1 · SIMULADO</span></div>
+    <div class="marca">J.A.R.V.I.S.<span class="versao" id="versao">—</span></div>
     <time class="relogio num" id="relogio">--:--:--</time>
     <ul class="indicadores" aria-label="Conexões">
       <li class="indicador" id="ind-conexao" data-ok="false"><span class="marcador" aria-hidden="true"></span>PAINEL <b>—</b></li>
       <li class="indicador" id="ind-placa" data-ok="false"><span class="marcador" aria-hidden="true"></span>PLACA <b>—</b></li>
       <li class="indicador" id="ind-cerebro" data-ok="false"><span class="marcador" aria-hidden="true"></span>CÉREBRO <b>—</b></li>
+      <li class="indicador" id="ind-mic" data-ok="false"><span class="marcador" aria-hidden="true"></span>MIC <b>—</b></li>
     </ul>
   </header>
 
@@ -37,7 +38,7 @@
         </div>
         <dl class="linhas">
           <div><dt>MOVIMENTO</dt><dd id="v-mov" class="num">--</dd></div>
-          <div><dt>LUZ</dt><dd id="v-led" class="num">--</dd></div>
+          <div id="linha-luz"><dt>LUZ</dt><dd id="v-led" class="num">--</dd></div>
           <div><dt>ÚLTIMO CONTATO</dt><dd id="v-contato" class="num">--</dd></div>
         </dl>
       </article>
@@ -96,7 +97,7 @@
   <footer class="comando">
     <form id="form-comando" autocomplete="off">
       <label for="entrada" class="prompt" aria-label="Comando">&gt;</label>
-      <input id="entrada" name="texto" type="text" placeholder="Digite um comando e aperte Enter  ·  Esc cancela" maxlength="500">
+      <input id="entrada" name="texto" type="text" placeholder="Diga &quot;Jarvis…&quot; ou digite e aperte Enter  ·  Esc cancela" maxlength="500">
       <button type="submit" class="botao">ENVIAR</button>
       <button type="button" class="botao mic" id="mic" aria-label="Falar (simulado)">MIC</button>
     </form>

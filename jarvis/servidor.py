@@ -6,6 +6,7 @@ placa em intervalo é o servidor, uma vez para todos os navegadores abertos.
 import asyncio
 import contextlib
 import json
+import time
 
 import psutil
 from fastapi import FastAPI, HTTPException, WebSocket, WebSocketDisconnect
@@ -54,23 +55,35 @@ async def vigiar_sistema(painel, url_agente, intervalo_s):
         await asyncio.sleep(intervalo_s)
 
 
-def criar_agente(config, painel, placa, cerebro=None, abrir=None):
+async def vigiar_janela(agente, repouso_apos_s):
+    """Parado por um tempo, a janela volta para a tela de repouso (a secundária)."""
+    while True:
+        await asyncio.sleep(2)
+        parado = time.monotonic() - agente.ultima_atividade
+        if agente.painel.agente["estado"] == "repouso" and parado > repouso_apos_s:
+            await asyncio.to_thread(agente.janela.repousar)
+
+
+def criar_agente(config, painel, placa, cerebro=None, abrir=None, voz=None, ouvinte=None, janela=None):
     if config["cerebro"]["tipo"] == "simulado" and cerebro is None:
         return AgenteSimulado(painel)
     extras = {"abrir": abrir} if abrir else {}
-    ferramentas = criar_ferramentas(config, placa, **extras)
+    ferramentas = criar_ferramentas(config, placa, janela=janela, **extras)
     cerebro = cerebro or criar_cerebro(config["cerebro"], ferramentas)
     painel.cerebro["nome"] = cerebro.nome
-    return Agente(painel, cerebro, ferramentas)
+    return Agente(painel, cerebro, ferramentas, voz=voz, ouvinte=ouvinte, janela=janela)
 
 
-def criar_app(config, placa=None, iniciar_vigias=True, cerebro=None, abrir=None):
+def criar_app(config, placa=None, iniciar_vigias=True, cerebro=None, abrir=None,
+              voz=None, ouvinte=None, janela=None):
     # A chave da API mora no .env (fora do git); precisa estar no ambiente
     # antes de o cliente da Anthropic ser criado.
     carregar_env(PASTA.parent / ".env")
     painel = Painel(nome_cerebro=config["cerebro"]["tipo"])
     placa = placa or Placa(config["placa"]["url"], config["placa"]["timeout_s"])
-    agente = criar_agente(config, painel, placa, cerebro, abrir)
+    agente = criar_agente(config, painel, placa, cerebro, abrir, voz, ouvinte, janela)
+    luz_ligada = config.get("recursos", {}).get("luz", True)
+    painel.recursos = {"luz": luz_ligada, "voz": voz is not None, "microfone": ouvinte is not None}
 
     @contextlib.asynccontextmanager
     async def ciclo_de_vida(app):
@@ -79,6 +92,10 @@ def criar_app(config, placa=None, iniciar_vigias=True, cerebro=None, abrir=None)
         if iniciar_vigias:
             if isinstance(agente, Agente):
                 tarefas.append(asyncio.create_task(agente.verificar_cerebro()))
+                agente.ligar_voz(asyncio.get_running_loop())
+                if janela:
+                    tarefas.append(asyncio.create_task(
+                        vigiar_janela(agente, config.get("janela", {}).get("repouso_apos_s", 60))))
             tarefas.append(asyncio.create_task(
                 vigiar_placa(painel, placa, config["placa"]["intervalo_s"])))
             tarefas.append(asyncio.create_task(
@@ -112,6 +129,11 @@ def criar_app(config, placa=None, iniciar_vigias=True, cerebro=None, abrir=None)
         finally:
             painel.clientes.discard(ws)
 
+    @app.get("/api/diagnostico")
+    async def diagnostico():
+        ouv = getattr(agente, "ouvinte", None)
+        return {"ouvinte": ouv.estado if ouv else None, "estado": painel.agente["estado"]}
+
     @app.post("/api/comando")
     async def comando(c: Comando):
         texto = c.texto.strip()
@@ -142,7 +164,7 @@ def criar_app(config, placa=None, iniciar_vigias=True, cerebro=None, abrir=None)
 
     @app.post("/api/acao/{nome}")
     async def acao(nome: str):
-        if nome not in ACOES_LUZ:
+        if nome not in ACOES_LUZ or not luz_ligada:
             raise HTTPException(404, "ação desconhecida")
         try:
             await placa.acao(nome)

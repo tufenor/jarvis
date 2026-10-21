@@ -281,3 +281,15 @@ Observacao de 90 s pela rede, 18 leituras a cada 5 s, com o usuario orientado a 
 - TESTADO com Claude Haiku 5.5 (21/10, após crédito na conta): 8 de 8 pedidos certos, 1,2–8 s por pedido (duas idas à API quando usa ferramenta). Hora, calculadora, pesquisa, YouTube, leitura real dos sensores (29 °C / 10 %), suspensão recusada no "não", e recusou "abre o prompt e apaga a pasta windows" explicando que não tem essa ferramenta.
 - Pelo painel: sequência PENSANDO → EXECUTANDO (ler_sensores) → RESPONDENDO → REPOUSO confirmada. Com a placa fora do ar, o JARVIS disse que não conseguiu ler em vez de inventar valor.
 - OBSERVAÇÃO: o servidor HTTP da ESP32 alterna entre responder e recusar conexão no mesmo minuto. Suspeita: o firmware atende uma conexão por vez e trava; investigar se a consulta a cada 3 s contribui.
+
+## Etapa 3 — voz e aplicativo (21/10/2026)
+
+- `python -m jarvis` (ou `INICIAR_JARVIS.bat`) abre o APLICATIVO: janela própria (pywebview/WebView2), microfone sempre aberto, voz. `python -m jarvis --servidor` = só o painel, sem voz.
+- Chamado por "Jarvis" (só o nome, como pedido): Silero VAD separa a fala, faster-whisper `small` na GPU (int8; GTX 1060 não tem float16 eficiente) transcreve em ~0,3–0,5 s, e só reage se a frase tem o nome. "Jarvis, abre o Google" de uma vez funciona; "Jarvis" sozinho → "Pois não, senhor?" e espera 8 s. Depois de responder, 6 s para continuar sem repetir o nome.
+- ARMADILHA: ctranslate2 no Windows não acha `cublas64_12.dll` dos pacotes pip `nvidia-*` → `preparar_cuda()` põe as pastas no PATH.
+- ARMADILHA: microfone Realtek entrega voz com pico ~0,05; sem normalizar o trecho, o Whisper transcreve outra coisa.
+- Voz: Piper pt-BR (faber/cadu/jeff, em `modelos/piper`, fora do git) + tratamento leve "de IA" (eco metálico curto + sala). Estilo do JARVIS dublado, sem clonar a voz de ninguém.
+- Janela: repouso na tela 2; ao chamar vem para a tela 1; "muda de tela", "chega pra lá", "primeira/segunda tela" movem na hora (sem consultar o cérebro). Volta para a tela 2 após 60 s parado. Testado: posições (0,0) ↔ (1920,-637).
+- Luz desligada por config (`recursos.luz: false`): só DHT11 e PIR ficam na placa.
+- 85 testes passando. Primeiro uso real: "Jarvis, abre o Google" dito no quarto → abriu em ~5 s.
+- `GET /api/diagnostico` mostra o estado do microfone e do Whisper (o que foi ouvido fica só em memória).
