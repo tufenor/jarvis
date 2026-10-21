@@ -59,6 +59,15 @@ def registrar_quedas():
     sys.excepthook = lambda t, v, tb: logging.critical("queda", exc_info=(t, v, tb))
 
 
+def _nomes_de_skills():
+    """Nomes das skills instaladas, para entrarem no vocabulário do Whisper."""
+    pasta = os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))), "skills")
+    try:
+        return [n for n in os.listdir(pasta) if os.path.isdir(os.path.join(pasta, n))]
+    except OSError:
+        return []
+
+
 def main():
     registrar_quedas()
     parser = argparse.ArgumentParser(prog="jarvis")
@@ -81,7 +90,13 @@ def main():
     v = config["voz"]
     voz = Fala(v["modelo"], velocidade=v["velocidade"], efeito=v["efeito"])
     m = config["microfone"]
-    ouvinte = Ouvinte(ao_texto=lambda *a: None, microfone=m["nome"], modelo=m["whisper"])
+    from .ouvinte import montar_dica
+    ouvinte = Ouvinte(
+        ao_texto=lambda *a: None, microfone=m["nome"], modelo=m["whisper"],
+        beam=m.get("beam", 5),
+        dica=montar_dica(config.get("programas", {}), _nomes_de_skills()),
+        confianca_minima=m.get("confianca_minima", -1.0),
+    )
     try:
         from .locutores import Locutores
         cv = config.get("vozes", {})

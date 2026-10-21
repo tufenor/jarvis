@@ -460,3 +460,34 @@ class RecursosTests(unittest.TestCase):
         self.assertNotIn("mudar_tela", criar_ferramentas(CONFIG, PlacaFalsa(), abrir=lambda a: None))
         f = criar_ferramentas(CONFIG, PlacaFalsa(), abrir=lambda a: None, janela=JanelaFalsa())
         self.assertEqual(asyncio.run(f["mudar_tela"].funcao(tela="outra")), "Janela na tela 2.")
+
+
+class SairDaFrenteTests(unittest.TestCase):
+    """Abriu algo na tela de chamada? O JARVIS se recolhe para a outra tela."""
+
+    def montar_com_janela(self, passos):
+        agente, cerebro, painel, placa, abertos, _ = montar(passos)
+        agente.janela = JanelaFalsa()
+        agente.janela.repousar = lambda: agente.janela.movimentos.append("repousar")
+        return agente, painel
+
+    def test_abrir_site_faz_o_jarvis_sair_da_frente(self):
+        agente, _ = self.montar_com_janela(
+            [chamada("abrir_site", endereco="youtube.com"), Passo(texto="Pronto.")])
+        rodar(agente, "abre o youtube")
+        self.assertIn("repousar", agente.janela.movimentos)
+
+    def test_pedido_que_nao_abre_nada_deixa_a_janela_onde_esta(self):
+        agente, _ = self.montar_com_janela([chamada("hora_e_data"), Passo(texto="São 14h.")])
+        rodar(agente, "que horas são")
+        self.assertNotIn("repousar", agente.janela.movimentos)
+
+    def test_se_falhou_ao_abrir_nao_sai_da_frente(self):
+        agente, _ = self.montar_com_janela(
+            [chamada("abrir_site", endereco="youtube.com"), Passo(texto="Falhou.")])
+
+        async def quebrado(**_):
+            raise ErroFerramenta("navegador não abriu")
+        agente.ferramentas["abrir_site"].funcao = quebrado
+        rodar(agente, "abre o youtube")
+        self.assertNotIn("repousar", agente.janela.movimentos)

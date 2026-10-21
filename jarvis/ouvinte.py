@@ -30,6 +30,35 @@ LIMIAR_SILENCIO = 0.35
 NOME = re.compile(r"\b(jarvis|jarves|jarvi|jarbas|jarviz|jarvys|djarvis|jarvas|jarbis|charvis|jervis)\b")
 
 
+# A dica de vocabulário é o que mais derruba erro de transcrição aqui: medido no
+# quarto do usuário, 11,6% -> 3,3% de erro só por trocar a dica curta por esta.
+# Ela mostra ao Whisper as palavras que ESTE assistente ouve o tempo todo, então
+# "contrato" para de virar "contato" e "agenda" para de virar "imaginando".
+DICA_BASE = (
+    "Conversa com o assistente Jarvis. Exemplos: Jarvis, que horas são? "
+    "Jarvis, abre o YouTube. Jarvis, qual a temperatura do quarto? "
+    "Jarvis, aumenta o volume. Jarvis, procura o arquivo do contrato. "
+    "Jarvis, o que tenho na agenda hoje? Jarvis, muda de tela. "
+    "Jarvis, toca uma música. Jarvis, suspende o computador. "
+    "Jarvis, quais skills você tem? Jarvis, abre o Drive."
+)
+LIMITE_DICA = 900   # o initial_prompt do Whisper é curto; passar disso corta no meio
+
+
+def montar_dica(programas=(), skills=()):
+    """Junta à dica base os nomes que mudam de máquina para máquina.
+
+    Assim um programa novo no config, ou uma skill nova, já entra no
+    vocabulário do reconhecimento sem ninguém lembrar de atualizar nada.
+    """
+    extras = []
+    if programas:
+        extras.append("Programas: " + ", ".join(sorted(programas)) + ".")
+    if skills:
+        extras.append("Skills: " + ", ".join(sorted(skills)) + ".")
+    return " ".join([DICA_BASE] + extras)[:LIMITE_DICA]
+
+
 def preparar_cuda():
     """Põe as DLLs do CUDA (pacotes pip nvidia-*) no caminho do Windows.
 
@@ -138,12 +167,19 @@ class Ouvinte:
     """
 
     def __init__(self, ao_texto, ao_nivel=None, microfone="Microphone (Realtek(R) Audio)",
-                 modelo="small", dispositivo="cuda"):
+                 modelo="medium", dispositivo="cuda", beam=5, dica=None,
+                 confianca_minima=-1.0, sem_fala_maxima=0.7):
         self.ao_texto = ao_texto
         self.ao_nivel = ao_nivel
         self.nome_microfone = microfone
         self.nome_modelo = modelo
         self.dispositivo = dispositivo
+        self.beam = beam
+        self.dica = dica or DICA_BASE
+        # Transcrição com confiança baixa é chute do Whisper em cima de ruído:
+        # "Eu acho." no lugar de "Jarvis, que horas são". Melhor descartar.
+        self.confianca_minima = confianca_minima
+        self.sem_fala_maxima = sem_fala_maxima
         self.blocos = queue.Queue(maxsize=400)
         self.trechos = queue.Queue(maxsize=8)
         # Ligado enquanto o JARVIS fala. O microfone continua ouvindo (para poder
@@ -158,7 +194,8 @@ class Ouvinte:
         # Diagnóstico (só em memória; nada do que é ouvido vai para disco).
         self.estado = {"microfone": "parado", "whisper": "parado", "trechos": 0,
                        "transcricoes": 0, "ultimo_texto": "", "ultimo_tempo_s": None,
-                       "descartados_do_pc": 0}
+                       "descartados_do_pc": 0, "descartados_sem_confianca": 0,
+                       "ultima_confianca": None}
 
     # ---- controle ----------------------------------------------------------
 
@@ -308,12 +345,18 @@ class Ouvinte:
             if pico > 0.003:
                 audio = audio * (0.8 / pico)
             segmentos, _ = modelo.transcribe(
-                audio, language="pt", beam_size=1, vad_filter=False,
-                condition_on_previous_text=False,
-                # Dica de grafia: sem ela o Whisper escreve "Jarbas", "Charles"...
-                initial_prompt="Jarvis, abre o YouTube. Jarvis, que horas são?",
+                audio, language="pt", beam_size=self.beam, vad_filter=False,
+                condition_on_previous_text=False, temperature=0.0,
+                initial_prompt=self.dica,
             )
+            segmentos = list(segmentos)
             texto = " ".join(s.text for s in segmentos).strip()
+            confianca = float(np.mean([s.avg_logprob for s in segmentos])) if segmentos else -9.0
+            sem_fala = float(np.mean([s.no_speech_prob for s in segmentos])) if segmentos else 1.0
+            self.estado["ultima_confianca"] = round(confianca, 2)
+            if texto and (confianca < self.confianca_minima or sem_fala > self.sem_fala_maxima):
+                self.estado["descartados_sem_confianca"] += 1
+                texto = ""
             falante = None
             if texto and self.locutores and len(audio) >= SR // 2:
                 falante, _ = self.locutores.identificar(audio)

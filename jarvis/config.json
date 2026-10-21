@@ -40,7 +40,9 @@
   },
   "microfone": {
     "nome": "Microphone (Realtek(R) Audio)",
-    "whisper": "small"
+    "whisper": "medium",
+    "beam": 5,
+    "confianca_minima": -1.0
   },
   "janela": {
     "tela_chamada": 0,

@@ -25,6 +25,11 @@ PALAVRAS_SIM = {"sim", "confirmo", "confirma", "confirmado", "pode", "claro", "i
 
 NAO_ENTENDI = "Não entendi o pedido com segurança. Pode repetir de outro jeito?"
 
+# Ferramentas que põem alguma coisa na tela: o que foi aberto fica na tela de
+# chamada e o JARVIS se recolhe para a outra, para não tampar o que o usuário pediu.
+ABREM_NA_TELA = {"abrir_programa", "abrir_site", "pesquisar_na_web", "abrir_arquivo",
+                 "tocar_no_youtube", "abrir_do_drive", "capturar_tela"}
+
 CONVERSA_ABERTA_S = 30   # conversa segue aberta (sem repetir "Jarvis") até esse silêncio
 
 ENCERRAR = re.compile(r"\b(obrigad[oa]|pode ir|dispensado|tchau|valeu|so isso|e so isso|encerra(r)? (a )?conversa)\b")
@@ -527,6 +532,14 @@ class Agente(AgenteSimulado):
                 frases.append(f"Não consegui concluir o pedido: {detalhe}.")
         return " ".join(frases)
 
+    async def _sair_da_frente(self, chamadas):
+        """Abriu algo? Então o JARVIS sai da tela de chamada e vai para a outra."""
+        if not self.janela:
+            return
+        if any(c.nome in ABREM_NA_TELA for c in chamadas):
+            await asyncio.to_thread(self.janela.repousar)
+            self.painel.registrar("sistema", "Saí da frente: o que abri fica na tela da frente")
+
     async def _executar(self, chamadas):
         resultados = []
         for c in chamadas:
@@ -538,6 +551,8 @@ class Agente(AgenteSimulado):
             except ErroFerramenta as exc:
                 resultados.append(Resultado(c, f"falhou: {exc}", erro=True))
                 self.painel.registrar("erro", f"{c.nome} falhou: {exc}")
+        # Só sai da frente do que deu certo.
+        await self._sair_da_frente([r.chamada for r in resultados if not r.erro])
         return resultados
 
     async def _resolver_confirmacao(self, texto):

@@ -446,3 +446,43 @@ ouve. Não depende de idioma, de quantas vozes nem de conteúdo: compara com o p
 - NÃO TESTADO com duas pessoas reais (precisa de vozes cadastradas).
 
 - 153 testes passando (11 novos).
+
+## Transcrição 7x melhor e "sair da frente" (21/10/2026)
+
+QUEIXA: "não entende direito e confunde muito as palavras". Era real — no log havia
+"Eu acho." no lugar de "Jarvis, que horas são" e "o que eu tenho imagino hoje".
+
+### Medido com bancada acústica (toca pelo alto-falante, grava pelo microfone, compara
+com gabarito de 10 frases). RESSALVA: voz sintética, não humana — o que vale é a
+comparação entre configurações no mesmo áudio.
+
+| configuração | erro de palavra | tempo (mediana) |
+|---|---|---|
+| small + beam 1 + dica curta (era isto) | **24,7%** | 0,42 s |
+| small + beam 5 | 23,3% | 0,53 s |
+| medium + beam 1 | 14,9% | 0,98 s |
+| medium + beam 5 + dica curta | 11,6% | 1,05 s |
+| large-v3 + beam 5 | 11,2% | 1,61 s |
+| **medium + beam 5 + dica RICA (escolhido)** | **3,3%** | **1,02 s** |
+
+- A DICA DE VOCABULÁRIO foi o que mais pesou: sozinha levou de 11,6% para 3,3%.
+  "contrato" parava de virar "contato", "na agenda" parava de virar "imaginando".
+  `ouvinte.montar_dica()` junta à dica base os PROGRAMAS do config e os nomes das
+  SKILLS instaladas — skill nova entra no vocabulário sem ninguém lembrar de atualizar.
+- O large-v3 não compensa: 0,1 ponto melhor que o medium e 0,6 s mais lento.
+- Os 3,3% que sobraram são inofensivos: "para mim" por "pra mim" e "60" por "sessenta".
+- Custo: +0,6 s por pedido. Vale — errar o pedido custa mais que meio segundo.
+- NOVO: transcrição com confiança baixa (`avg_logprob < -1.0`) ou `no_speech_prob`
+  alto é DESCARTADA. É o que produzia "Eu acho." a partir de ruído.
+- CONFIRMADO NO APP: "Jarvis, o que eu tenho na agenda hoje" agora sai exato
+  (antes: "o que eu tenho imagino hoje"). Confiança -0,17 a -0,20.
+- NÃO TESTADO: com a voz humana do usuário. Os ganhos de modelo e vocabulário
+  valem para qualquer voz, mas o número absoluto vai ser outro.
+
+### Sair da frente
+Pedido: "ele abre a coisa na tela 1 e vai pra tela 2". Feito: depois de uma
+ferramenta que PÕE ALGO NA TELA (`ABREM_NA_TELA` em agente.py — abrir programa,
+site, pesquisa, arquivo, YouTube, Drive, captura), o JARVIS recolhe a janela para a
+tela de repouso. Se a abertura FALHOU, ele não sai da frente.
+
+- 156 testes passando (3 novos).
