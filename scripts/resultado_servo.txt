@@ -1,0 +1,3 @@
+Escaneando I2C...
+Enderecos encontrados: []
+PCA9685 (0x40) NAO respondeu no barramento. Parando aqui.

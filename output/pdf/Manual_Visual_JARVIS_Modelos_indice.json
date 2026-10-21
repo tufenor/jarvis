@@ -1,0 +1,139 @@
+{
+  "arquivo": "C:\\JARVIS\\output\\pdf\\Manual_Visual_JARVIS_Modelos.pdf",
+  "paginas": [
+    {
+      "pagina": 1,
+      "titulo": "Seu JARVIS,<br/>um fio por vez"
+    },
+    {
+      "pagina": 2,
+      "titulo": "01. Reconheca a base"
+    },
+    {
+      "pagina": 3,
+      "titulo": "02. Reconheca luz e sensores"
+    },
+    {
+      "pagina": 4,
+      "titulo": "03. Reconheca leitor e expansoes"
+    },
+    {
+      "pagina": 5,
+      "titulo": "04. Energia, som e movimento"
+    },
+    {
+      "pagina": 6,
+      "titulo": "05. Encontre os nomes certos"
+    },
+    {
+      "pagina": 7,
+      "titulo": "06. Como a protoboard conecta"
+    },
+    {
+      "pagina": 8,
+      "titulo": "07. Encaixar nao e soldar"
+    },
+    {
+      "pagina": 9,
+      "titulo": "08. Qual resistor devo pegar?"
+    },
+    {
+      "pagina": 10,
+      "titulo": "09. Encaixe o LED externo"
+    },
+    {
+      "pagina": 11,
+      "titulo": "10. Ligue o DHT11"
+    },
+    {
+      "pagina": 12,
+      "titulo": "11. Ligue o PIR"
+    },
+    {
+      "pagina": 13,
+      "titulo": "12. RC522: leia antes de encaixar"
+    },
+    {
+      "pagina": 14,
+      "titulo": "13. GND para GND"
+    },
+    {
+      "pagina": 15,
+      "titulo": "14. 3.3V para 3V3"
+    },
+    {
+      "pagina": 16,
+      "titulo": "15. RST para GPIO9"
+    },
+    {
+      "pagina": 17,
+      "titulo": "16. SDA para GPIO10"
+    },
+    {
+      "pagina": 18,
+      "titulo": "17. SCK para GPIO12"
+    },
+    {
+      "pagina": 19,
+      "titulo": "18. MOSI para GPIO11"
+    },
+    {
+      "pagina": 20,
+      "titulo": "19. MISO para GPIO13"
+    },
+    {
+      "pagina": 21,
+      "titulo": "20. Veja quanta energia chega"
+    },
+    {
+      "pagina": 22,
+      "titulo": "21. O fio realmente faz contato?"
+    },
+    {
+      "pagina": 23,
+      "titulo": "22. Quando aproximar o cartao?"
+    },
+    {
+      "pagina": 24,
+      "titulo": "23. LCD 16x2 com I2C"
+    },
+    {
+      "pagina": 25,
+      "titulo": "24. PCA9685 e servo"
+    },
+    {
+      "pagina": 26,
+      "titulo": "25. Buzzer e LM2596"
+    },
+    {
+      "pagina": 27,
+      "titulo": "Montagem conjunta: energia e sinais"
+    },
+    {
+      "pagina": 28,
+      "titulo": "26. Wi-Fi, Bluetooth e PC"
+    },
+    {
+      "pagina": 29,
+      "titulo": "27. Onde o prototipo esta"
+    },
+    {
+      "pagina": 30,
+      "titulo": "28. Referencias e creditos"
+    }
+  ],
+  "imagens_web": [
+    [
+      "multimetro_ifixit_continuidade.jpg",
+      "https://guide-images.cdn.ifixit.com/igi/PCEYXVAECcQuBLeR.standard",
+      "S1",
+      "Passo 4"
+    ],
+    [
+      "solda_ifixit.jpg",
+      "https://guide-images.cdn.ifixit.com/igi/b1IAYvZaoe2UtLee.standard",
+      "S2",
+      "Passo 2"
+    ]
+  ]
+}

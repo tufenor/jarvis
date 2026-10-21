@@ -1,0 +1,13 @@
+Traceback (most recent call last):
+  File "C:\JARVIS\scripts\escutar_boot.py", line 5, in <module>
+    with serial.Serial(PORT, 115200, timeout=1) as ser:
+         ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "C:\JARVIS\.venv\Lib\site-packages\serial\serialwin32.py", line 33, in __init__
+    super(Serial, self).__init__(*args, **kwargs)
+  File "C:\JARVIS\.venv\Lib\site-packages\serial\serialutil.py", line 244, in __init__
+    self.open()
+  File "C:\JARVIS\.venv\Lib\site-packages\serial\serialwin32.py", line 80, in open
+    self._reconfigure_port()
+  File "C:\JARVIS\.venv\Lib\site-packages\serial\serialwin32.py", line 222, in _reconfigure_port
+    raise SerialException(
+serial.serialutil.SerialException: Cannot configure port, something went wrong. Original message: OSError(22, 'Foi especificado um dispositivo inexistente.', None, 433)

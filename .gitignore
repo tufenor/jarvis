@@ -1,0 +1,15 @@
+# ambientes
+.venv/
+venv_voice/
+__pycache__/
+*.pyc
+
+# segredos (nunca versionar)
+agente/TOKEN.txt
+seguranca/config.json
+scripts/_wifi_temp.json
+wifi.json
+
+# logs e lixeira
+*.log
+_lixeira/

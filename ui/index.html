@@ -1,0 +1,56 @@
+<!doctype html>
+<html lang="pt-BR">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="description" content="Painel local do assistente JARVIS">
+  <title>JARVIS | Painel local</title>
+  <link rel="stylesheet" href="styles.css">
+</head>
+<body>
+  <main class="app-shell">
+    <header class="topbar">
+      <div>
+        <p class="eyebrow">ASSISTENTE LOCAL</p>
+        <h1>J.A.R.V.I.S.</h1>
+        <p class="muted">Painel do protótipo físico e do cérebro local</p>
+      </div>
+      <div class="online-badge" aria-label="Status online"><span class="dot"></span> ONLINE</div>
+    </header>
+
+    <section class="hero-grid" aria-labelledby="estado-titulo">
+      <article class="core-card">
+        <div class="core-ring" aria-hidden="true"><div class="core-orb"></div></div>
+        <p class="eyebrow">ESTADO ATUAL</p>
+        <h2 id="estado-titulo" data-state-label>STANDBY</h2>
+        <p class="muted" data-state-help>Aguardando a palavra de ativação “Jarvis”.</p>
+        <div class="state-actions" role="group" aria-label="Testar estados">
+          <button class="button secondary" data-state="LISTENING">Testar escuta</button>
+          <button class="button primary" data-state="STANDBY">Aguardar</button>
+        </div>
+      </article>
+
+      <aside class="telemetry" aria-labelledby="telemetria-titulo">
+        <div class="section-heading"><h2 id="telemetria-titulo">Telemetria</h2><span class="tag">LOCAL</span></div>
+        <div class="metric-grid">
+          <div class="metric"><span>CPU</span><strong data-metric="cpu">--%</strong></div>
+          <div class="metric"><span>RAM</span><strong data-metric="ram">--%</strong></div>
+          <div class="metric"><span>MICROFONE</span><strong data-metric="mic">OK</strong></div>
+          <div class="metric"><span>ESP32</span><strong data-metric="esp">ONLINE</strong></div>
+        </div>
+        <dl class="system-list"><div><dt>Computador</dt><dd>TUFENOR</dd></div><div><dt>IP local</dt><dd data-metric="ip">--</dd></div><div><dt>Porta</dt><dd>8000</dd></div></dl>
+      </aside>
+    </section>
+
+    <section class="command-card" aria-labelledby="comando-titulo">
+      <div class="section-heading"><h2 id="comando-titulo">Comando manual</h2><span class="tag">SEM ÁUDIO CONTÍNUO NO PAINEL</span></div>
+      <label for="command-input">Escreva um comando para o JARVIS</label>
+      <div class="command-row"><input id="command-input" autocomplete="off" placeholder="Ex.: mostre a temperatura" /><button class="button primary" id="send-command">Enviar comando</button></div>
+      <p class="form-help" id="command-feedback" role="status" aria-live="polite">O painel é uma alternativa ao microfone.</p>
+    </section>
+
+    <section class="logs" aria-labelledby="logs-titulo"><div class="section-heading"><h2 id="logs-titulo">Últimas interações</h2><span class="tag">SESSÃO ATUAL</span></div><ol id="interaction-list"><li>Nenhuma interação registrada.</li></ol></section>
+  </main>
+  <script src="app.js"></script>
+</body>
+</html>

@@ -1,0 +1,221 @@
+"""JARVIS - vigilancia: movimento no PIR -> grava webcam -> envia no Telegram.
+
+Dois modos de ouvir o sensor (definidos em config.json):
+  "serial" -> le a porta COM da ESP32 (funciona sempre, mas prende a porta)
+  "http"   -> consulta http://<ip-da-placa>/status (sem cabo USB)
+
+O cooldown evita enxurrada de mensagens quando ha movimento continuo.
+"""
+import json
+import os
+import subprocess
+import sys
+import time
+import datetime
+
+BASE = os.path.dirname(os.path.abspath(__file__))
+CONFIG_PATH = os.path.join(BASE, "config.json")
+GRAVACOES = os.path.join(BASE, "gravacoes")
+LOG_PATH = os.path.join(BASE, "jarvis_seguranca.log")
+
+
+def log(msg):
+    stamp = datetime.datetime.now().strftime("%d/%m %H:%M:%S")
+    linha = f"[{stamp}] {msg}"
+    print(linha, flush=True)
+    try:
+        with open(LOG_PATH, "a", encoding="utf-8") as f:
+            f.write(linha + "\n")
+    except Exception:
+        pass
+
+
+def carregar_config():
+    if not os.path.exists(CONFIG_PATH):
+        log("ERRO: config.json nao encontrado em " + CONFIG_PATH)
+        sys.exit(1)
+    with open(CONFIG_PATH, encoding="utf-8") as f:
+        cfg = json.load(f)
+    token = cfg.get("telegram_token", "")
+    chat_id = cfg.get("telegram_chat_id", "")
+    if "COLOQUE" in str(token) or not token:
+        log("ERRO: preencha 'telegram_token' no config.json (veja LEIA-ME.txt)")
+        sys.exit(1)
+    if "COLOQUE" in str(chat_id) or not chat_id:
+        log("ERRO: preencha 'telegram_chat_id' no config.json "
+            "(rode descobrir_chat_id.bat para achar o seu)")
+        sys.exit(1)
+    return cfg
+
+
+# ----------------------------------------------------------------- webcam
+def gravar_webcam(segundos, indice_camera):
+    """Grava N segundos da webcam. Retorna o caminho do arquivo ou None."""
+    try:
+        import cv2
+    except ImportError:
+        log("AVISO: opencv nao instalado; rode setup_seguranca.bat")
+        return None
+
+    os.makedirs(GRAVACOES, exist_ok=True)
+    nome = datetime.datetime.now().strftime("%Y-%m-%d_%H-%M-%S") + ".mp4"
+    caminho = os.path.join(GRAVACOES, nome)
+
+    # CAP_DSHOW e bem mais confiavel que o backend padrao no Windows.
+    cap = cv2.VideoCapture(indice_camera, cv2.CAP_DSHOW)
+    if not cap.isOpened():
+        log(f"AVISO: webcam (indice {indice_camera}) nao abriu")
+        cap.release()
+        return None
+
+    largura = int(cap.get(cv2.CAP_PROP_FRAME_WIDTH)) or 640
+    altura = int(cap.get(cv2.CAP_PROP_FRAME_HEIGHT)) or 480
+
+    # Descarta os primeiros quadros: webcam leva um instante para expor direito.
+    for _ in range(5):
+        cap.read()
+
+    quadros = []
+    inicio = time.time()
+    while time.time() - inicio < segundos:
+        ok, frame = cap.read()
+        if not ok:
+            break
+        quadros.append(frame)
+    duracao = time.time() - inicio
+    cap.release()
+
+    if not quadros:
+        log("AVISO: webcam abriu mas nao entregou nenhum quadro")
+        return None
+
+    # FPS real medido, para o video nao sair acelerado nem lento.
+    fps = max(1.0, len(quadros) / duracao if duracao > 0 else 15.0)
+    escritor = cv2.VideoWriter(caminho, cv2.VideoWriter_fourcc(*"mp4v"),
+                               fps, (largura, altura))
+    for frame in quadros:
+        escritor.write(frame)
+    escritor.release()
+    log(f"Gravado: {nome} ({len(quadros)} quadros, {duracao:.1f}s, {fps:.1f} fps)")
+    return caminho
+
+
+# --------------------------------------------------------------- telegram
+def enviar_telegram(cfg, texto, caminho_video=None):
+    import requests
+    token = cfg["telegram_token"]
+    chat_id = cfg["telegram_chat_id"]
+    try:
+        if caminho_video and os.path.exists(caminho_video):
+            url = f"https://api.telegram.org/bot{token}/sendVideo"
+            with open(caminho_video, "rb") as video:
+                resp = requests.post(url, data={"chat_id": chat_id, "caption": texto},
+                                     files={"video": video}, timeout=180)
+        else:
+            url = f"https://api.telegram.org/bot{token}/sendMessage"
+            resp = requests.post(url, data={"chat_id": chat_id, "text": texto}, timeout=60)
+        if resp.status_code == 200:
+            log("Telegram: enviado")
+            return True
+        log(f"Telegram: falhou ({resp.status_code}) {resp.text[:200]}")
+    except Exception as exc:
+        log(f"Telegram: erro {exc}")
+    return False
+
+
+# ----------------------------------------------------------------- alerta
+def disparar_alerta(cfg):
+    """Abre a tela vermelha e fala o aviso, sem travar a gravacao."""
+    if not cfg.get("alerta_na_tela", True):
+        return
+    texto = cfg.get("texto_do_alerta",
+                    "Gabriel foi comunicado da sua invasao, "
+                    "e voce esta sendo gravado.")
+    segundos = cfg.get("segundos_do_alerta", 20)
+    script = os.path.join(BASE, "alerta_invasor.py")
+    try:
+        subprocess.Popen([sys.executable, script, texto, str(segundos)])
+        log("Alerta na tela + aviso falado disparados")
+    except Exception as exc:
+        log(f"Falha ao disparar o alerta: {exc}")
+
+
+# ---------------------------------------------------------------- sensor
+def eventos_serial(cfg):
+    """Gera True a cada deteccao de movimento lida da porta serial."""
+    import serial
+    porta = cfg.get("porta_serial", "COM7")
+    log(f"Ouvindo o PIR pela serial {porta}...")
+    with serial.Serial(porta, 115200, timeout=1) as ser:
+        while True:
+            linha = ser.readline()
+            if not linha:
+                continue
+            texto = linha.decode("utf-8", errors="replace").strip()
+            if "PIR" in texto and "MOVIMENTO" in texto and "SEM MOVIMENTO" not in texto:
+                yield True
+
+
+def eventos_http(cfg):
+    """Gera True na borda de subida de 'motion' lido de http://<ip>/status."""
+    import requests
+    ip = cfg.get("ip_da_placa", "")
+    if not ip:
+        log("ERRO: modo http exige 'ip_da_placa' no config.json")
+        sys.exit(1)
+    url = f"http://{ip}/status"
+    log(f"Ouvindo o PIR por {url} ...")
+    anterior = False
+    while True:
+        try:
+            dados = requests.get(url, timeout=4).json()
+            atual = bool(dados.get("motion"))
+            if atual and not anterior:
+                yield True
+            anterior = atual
+        except Exception as exc:
+            log(f"Falha ao consultar a placa: {exc}")
+            time.sleep(5)
+        time.sleep(1)
+
+
+# ------------------------------------------------------------------ main
+def main():
+    cfg = carregar_config()
+    modo = cfg.get("modo", "serial")
+    cooldown = int(cfg.get("cooldown_segundos", 60))
+    duracao = int(cfg.get("segundos_gravacao", 10))
+    camera = int(cfg.get("indice_camera", 0))
+
+    log("=" * 50)
+    log(f"JARVIS vigilancia iniciada (modo={modo}, gravacao={duracao}s, "
+        f"cooldown={cooldown}s)")
+    enviar_telegram(cfg, "JARVIS: vigilancia ligada e monitorando.")
+
+    fonte = eventos_serial(cfg) if modo == "serial" else eventos_http(cfg)
+    ultimo_alerta = 0.0
+
+    for _ in fonte:
+        agora = time.time()
+        if agora - ultimo_alerta < cooldown:
+            continue  # ainda no intervalo de silencio
+        ultimo_alerta = agora
+        hora = datetime.datetime.now().strftime("%H:%M:%S")
+        log(f"MOVIMENTO detectado as {hora}")
+        disparar_alerta(cfg)          # avisa o invasor enquanto grava
+        video = gravar_webcam(duracao, camera)
+        if video:
+            enviar_telegram(cfg, f"JARVIS: movimento detectado as {hora}", video)
+        else:
+            enviar_telegram(cfg, f"JARVIS: movimento detectado as {hora} "
+                                 "(webcam indisponivel, sem video)")
+
+
+if __name__ == "__main__":
+    try:
+        main()
+    except KeyboardInterrupt:
+        log("Encerrado pelo usuario.")
+    except Exception as exc:
+        log(f"ERRO FATAL: {exc}")
+        raise

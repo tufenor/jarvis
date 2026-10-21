@@ -1,0 +1,4 @@
+1 ports found
+COM7                
+    desc: USB Serial Device (COM7)
+    hwid: USB VID:PID=303A:4001 SER=7C4FADB5E9F80000 LOCATION=1-11:x.0

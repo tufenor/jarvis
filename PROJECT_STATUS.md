@@ -1,0 +1,263 @@
+# JARVIS — reinício do projeto
+
+## Estado atual — 17/10/2026
+
+- Estado anterior do JARVIS não está sendo reutilizado.
+- ESP32-S3 detectado na porta COM6 pelo Windows.
+- Chip confirmado: ESP32-S3, revisão v0.2.
+- Memória detectada: flash 16 MB e PSRAM 8 MB — compatível com N16R8.
+- MAC detectado: 7c:4f:ad:b5:e9:f8.
+- Firmware inicial criado em `firmware/esp32_s3/diagnostico/diagnostico.ino`.
+- Arduino CLI instalado.
+- Ambiente Python local criado em `.venv` com esptool para diagnóstico.
+
+## Firmware gravado e validado (17/10/2026)
+
+- Para concluir o primeiro marco com rapidez e baixo consumo de espaço, o core Arduino não foi necessário; foi utilizado MicroPython v1.29.0.
+- A memória flash da ESP32-S3 foi apagada e o firmware foi gravado em `0x0`.
+- O arquivo `firmware/micropython/main.py` foi enviado para a placa e está configurado para iniciar automaticamente após reset/energização.
+- Validação serial em `COM6` a 115200 confirmou: `JARVIS ESP32-S3 ONLINE` e ciclos `JARVIS HEARTBEAT ON/OFF`.
+- A placa foi identificada como ESP32-S3, revisão v0.2, flash de 16 MB e PSRAM de 8 MB.
+- O firmware genérico exibiu um aviso de inicialização da PSRAM externa e continuou normalmente sem ela. A base está funcional; uma imagem específica para N16R8 poderá ser usada posteriormente para aproveitar a PSRAM.
+- Próxima etapa: testar LED/buzzer e integrar DHT11, PIR, LCD, RC522 e PCA9685/servo um por vez.
+
+## Correção da PSRAM e validação final (17/10/2026)
+
+- A imagem anterior foi substituída pela variante oficial `ESP32_GENERIC_S3-SPIRAM_OCT-v1.29.0.bin`, adequada para PSRAM Octal.
+- A gravação foi concluída em `COM6` a 460800 baud e a placa voltou a ser detectada como ESP32-S3 com 8 MB de PSRAM.
+- `main.py` foi reenviado após a gravação e o reset confirmou a inicialização automática.
+- Saída serial validada: `JARVIS ESP32-S3 ONLINE`, seguida de ciclos `JARVIS HEARTBEAT ON/OFF`.
+- A mensagem anterior de falha da PSRAM não apareceu nesta validação da variante Octal-SPIRAM.
+
+## Manual e referências open source (17/10/2026)
+
+- Manual ilustrado criado em `manual/Manual_JARVIS_ESP32.pdf`, usando as fotos reais das peças enviadas.
+- O manual inclui preparação, USB-C, power bank, protoboard, LED, sequência segura dos sensores e checklist.
+- Referências open source pesquisadas e adaptadas em `docs/OPEN_SOURCE_ADAPTATIONS.md`.
+- Nenhum software externo foi instalado no sistema global ou conectado a contas; as adaptações estão documentadas para integração controlada.
+
+## UX/UI e design gráfico (17/10/2026)
+
+- Criado painel local responsivo em `ui/index.html`, `ui/styles.css` e `ui/app.js`.
+- Aplicado design system com tokens de cor, tipografia, espaçamento, estados e componentes reutilizáveis.
+- Aplicadas práticas de acessibilidade: teclado, foco visível, contraste, labels, `aria-live`, layout responsivo e redução de movimento.
+- O painel demonstra STANDBY, LISTENING, THINKING, SPEAKING e ERROR e inclui entrada de texto para substituir o microfone.
+
+## Wi-Fi e Bluetooth preparados (17/10/2026)
+
+- Criado `firmware/micropython/main_network.py`.
+- O firmware cria a rede de configuração `JARVIS-SETUP` com painel em `192.168.4.1` quando não há credenciais salvas.
+- O firmware tenta conectar à rede salva e anuncia Bluetooth como `JARVIS-ESP32`.
+- A imagem MicroPython Octal-SPIRAM foi regravada e `main_network.py` foi enviado com sucesso para a COM6.
+- Validação serial confirmou: `JARVIS ESP32-S3 ONLINE`, Bluetooth anunciando `JARVIS-ESP32`, rede de configuração `JARVIS-SETUP` e servidor em `http://192.168.4.1`.
+- O LED externo foi configurado no GPIO4 para teste de heartbeat; os ciclos HIGH/LOW foram confirmados no serial.
+- Bluetooth está em modo de anúncio/base de presença nesta primeira etapa; o controle de sensores via BLE será integrado depois.
+- Corrigida a configuração do AP para usar `ssid` e `AUTH_WPA2_PSK` da API atual do MicroPython. Serial confirmou AP ativo em `192.168.4.1` e servidor HTTP na porta 80.
+- Firmware inicialmente atualizado para manter o LED externo no GPIO20 permanentemente ligado; depois alterado para piscar a cada segundo durante diagnóstico.
+- Firmware também tenta ler o DHT11 pelo GPIO6 a cada 2,5 segundos.
+
+## Diagnóstico de hardware mais recente (18/10/2026)
+
+- Serial em COM6 confirmou `LED GPIO20: ON` e `LED GPIO20: OFF`, logo o programa está alternando o pino.
+- As leituras do DHT11 retornaram `[Errno 116] ETIMEDOUT`; sensor/fio DATA/contato ainda não validados.
+- O usuário relata mau contato nos jumpers Dupont/protoboard. A montagem do LED ainda não foi confirmada visualmente como circuito fechado.
+- Na tentativa mais recente, o Windows enumerou `USB Serial Device (COM7)` em vez de COM6. A leitura serial não retornou dados e esptool encontrou `PermissionError(13)`.
+- Próximo passo: fechar qualquer monitor serial, identificar novamente a porta da placa e testar; não afirmar que o LED externo ou o DHT11 funcionam apenas com base nas mensagens de GPIO.
+- Reteste posterior: nenhum processo Thonny/Arduino/monitor serial foi encontrado; PySerial abriu COM7 e recebeu `LED GPIO20: ON`, `LED GPIO20: OFF` e `DHT11: temperatura=27 C umidade=14%`. DHT11 comunicou nesta amostra; valor de umidade pode não refletir com precisão o ambiente até estabilizar/validar o contato.
+
+## Correção do LED externo (18/10/2026)
+
+- Causa: GPIO20 é a linha USB D+ do ESP32-S3 e conflita com a interface USB nativa usada nesta placa; GPIO19 também é USB D-.
+- Alterado `firmware/micropython/main_network.py` para piscar o LED em GPIO4, mantendo resistor em série para GND.
+- Atualizado o arquivo da placa (`main.py`) via `mpremote` na COM7; não foi regravada a flash nem apagados dados.
+- Verificação serial por aproximadamente 6 s confirmou ciclos repetidos `LED GPIO4: ON` / `LED GPIO4: OFF`.
+- Ainda falta mover fisicamente o fio de sinal do LED para o pino GPIO4 e observar o LED. DHT11 teve timeout nesta leitura; validar separadamente depois.
+
+## Confirmação visual do LED e próxima etapa (18/10/2026)
+
+- Usuário moveu o fio para GPIO4 e confirmou que o LED externo está piscando; etapa do LED concluída.
+- Próximo teste isolado: DHT11 de 3 pinos — VCC para 3V3, DATA/S para GPIO6, GND para GND. Conferir os rótulos do módulo; não presumir ordem física dos pinos.
+- Depois da montagem, ler a serial e confirmar mensagens de temperatura/umidade sem timeout.
+- Teste seguinte pela COM7: DHT11 respondeu repetidamente `temperatura=29 C umidade=13%`; conexão e leitura digital confirmadas nesta sessão (18/10/2026). O valor deve ser tratado como leitura momentânea do sensor.
+
+<!-- CHATGPT-LEIA-DAQUI (sessao 19/10/2026) -->
+## Reteste integrado — DHT11/PIR/LCD (19/10/2026)
+
+- Executado `scripts/teste_completo_serial.py` (reset + captura serial) via COM7.
+- Usuário reportou o conteúdo exibido no LCD físico: `T:35C U:07%` e `Movimento: NAO`.
+- DHT11 voltou a responder sem timeout nesta sessão (temperatura 35°C, umidade 7% — valor de umidade suspeito, aguardar estabilização/novo contato).
+- Ainda falta confirmar via texto do terminal: ciclo de LED GPIO4 e ausência de erros na saída serial completa.
+- Identificados dois componentes extras do kit: módulo conversor DC-DC step-up (boost, trimpot W103, IN+/IN-/OUT+/OUT-) e bateria 9V já emendada a plugue DC. Planejado uso: alimentar o V+ da PCA9685 (medido em 2,60 V, insuficiente) regulando a saída do boost para ~5 V antes de reconectar ao servo.
+
+## PIR confirmado (19/10/2026)
+
+- Usuário confirmou visualmente (LCD/serial) que o PIR GPIO7 responde a movimento ("MOVIMENTO" ao mexer a mão) e volta a "SEM MOVIMENTO" após o tempo definido no trimpot "Time Delay" do modulo HC-SR501.
+- LED (GPIO4) e DHT11 (GPIO6) ja confirmados nesta sessao via captura serial (scripts/teste_completo_serial.py + .bat).
+- Proximos sensores a testar isoladamente: RC522 (ja existem scripts prontos: diagnostico_rc522.py, teste_spi_loopback.py, teste_rc522_cartao.py) e servo/PCA9685 (ainda nao esta no loop principal do firmware).
+
+## Modulo de voz local preparado (19/10/2026)
+
+- Criada pasta `voice/` com `requirements.txt`, `wakeword_listener.py` (openWakeWord, modelo pre-treinado `hey_jarvis`, 100% local via microfone do PC, sem nuvem), `setup_voice.bat` (cria venv_voice e instala dependencias) e `rodar_wakeword.bat` (roda o listener).
+- Decisao de arquitetura: nao e possivel trocar a wake word de um Echo/Alexa real para "Jarvis" (Amazon só permite Alexa/Amazon/Computer/Echo/Ziggy, sem opcao customizada e sem hack publico conhecido). Caminho escolhido: wake word local no PC com openWakeWord (`hey_jarvis`), sem depender de hardware da Amazon.
+- Planejada integracao opcional Alexa->JARVIS via IFTTT + Adafruit IO (ESP32 so faz polling de saida, sem precisar abrir porta no roteador). Ainda nao implementada.
+- Aguardando usuario rodar `voice\setup_voice.bat` para confirmar instalacao.
+- Criados tambem `firmware/micropython/teste_servo_pca9685.py` (varredura segura do canal 0, so roda se PCA9685 responder no I2C) e os `.bat` `scripts/rodar_teste_rc522.bat` / `scripts/rodar_teste_servo.bat`, seguindo o mesmo padrao dos testes anteriores (mpremote run + saida redirecionada para arquivo de resultado).
+- Combinado com o usuario: quando eu (Claude) nao conseguir fazer algo diretamente (ex.: digitar em terminal, configurar roteador), devolvo um pedido pronto para ele colar no ChatGPT, e registro o pedido/resposta aqui.
+
+<!-- CHATGPT-PARE-AQUI (fim da sessao 19/10/2026) -->
+
+## RC522 — falha de comunicacao (19/10/2026)
+
+- Teste via `scripts/rodar_teste_rc522.bat` (mpremote run, duas tentativas SPI/SoftSPI, porta COM7 confirmada via deteccao automatica).
+- `VersionReg: 0xff` nas duas tentativas — valor tipico de "sem resposta do chip" (nao e so "sem cartao perto"). Nenhum UID validado.
+- Pendente: conferir alimentacao (3V3) e fiação CS10/RST9/SCK12/MOSI11/MISO13 do modulo RC522 com USB desligado. Pulado por ora a pedido do usuario; retestar quando a fiacao for conferida.
+
+## Servo/PCA9685 — sem resposta I2C (19/10/2026)
+
+- Teste via `scripts/rodar_teste_servo.bat` (mpremote run, I2C SDA=15/SCL=16, porta COM7).
+- Scan I2C retornou vazio (`[]`) — nenhum endereco respondeu, nem 0x27 (LCD) nem 0x40 (PCA9685). Indica que o barramento I2C nao esta conectado/alimentado agora, nao apenas ausencia da PCA9685.
+- Pulado por ora a pedido do usuario. Retestar depois de conferir fiacao SDA/SCL e alimentacao do barramento I2C.
+- RC522 e PCA9685/servo ficam como pendencias de hardware; LED, DHT11, PIR seguem confirmados.
+
+## Diagnostico cruzado: suspeita de fileira de alimentacao sem conexao (19/10/2026)
+
+- RC522 retestado com a tag encostada no leitor: mesmo `VersionReg: 0xff` nas duas tentativas (SPI(1) e SoftSPI), nenhum UID. Confirma que nao e questao de cartao/distancia — o chip nao responde.
+- Padrao observado nesta sessao:
+  - FUNCIONAM: LED GPIO4, DHT11 GPIO6 (3V3), PIR GPIO7 (5V).
+  - MORTOS (silencio total): RC522 (SPI), LCD (I2C 0x27), PCA9685 (I2C 0x40). Scan I2C retornou lista vazia.
+- Hipotese principal: a fileira de alimentacao da protoboard onde estao RC522/LCD/PCA9685 nao esta energizada (fileiras superior e inferior nao interligadas, ou fileira partida no meio, comum em protoboards grandes).
+- Verificacao pedida ao usuario, com USB desligado: pontes entre as fileiras + ou -, continuidade da fileira, e medicao de ~3,3 V entre a fileira "+" do RC522 e o GND.
+- Observacao: um unico ponto de falha explicaria os tres componentes de uma vez; trocar modulo ou refazer o codigo antes de conferir a alimentacao seria perda de tempo.
+
+## Painel do LCD e diagnostico do I2C (20/10/2026)
+
+- Descoberto que o ChatGPT ja havia criado `JarvisDisplay` + `LCD1602Plus` em `lcd_display.py`, com simbolos proprios, abertura animada, 4 telas e batimento no canto. O `painel_jarvis.py` que eu havia escrito duplicava isso e foi REMOVIDO; o `definir_simbolo` que eu tinha posto em `LCD1602` tambem saiu (duplicava `carregar_simbolos`).
+- Contribuido ao `JarvisDisplay` existente, sem reescreve-lo:
+  - `_clima_em_palavras()`: a tela AMBIENTE passa a dizer "esta quente", "ar muito seco", "clima ameno" em vez de so repetir o numero.
+  - Tela PRESENCA mostra ha quanto tempo esta calmo ("calmo ha 5min"), usando o instante do ultimo movimento.
+- Os 14 testes de LCD (`test_lcd_display` + `test_firmware_lcd`) continuam passando.
+- `lcd_display.py` gravado na placa com sucesso.
+- Captura serial apos gravar: LED GPIO4 e PIR GPIO7 OK; DHT11 leu 33 C / 8% e depois passou a dar `ETIMEDOUT` de forma INTERMITENTE (mau contato, nao defeito); LCD segue em `[Errno 19] ENODEV`.
+- `scripts/escutar_boot.py` corrigido: agora espera a porta COM reaparecer (a ESP32-S3 some do USB por um instante ao resetar). Isso resolvia falhas recorrentes de "dispositivo inexistente".
+- ERRO MEU: um `diagnostico_i2c.py` que varria 12 combinacoes de pinos reiniciou a placa no meio da execucao e deixou a COM7 inacessivel ("ClearCommError / PermissionError 13"). Exige religar o cabo USB. Nao repetir varreduras amplas de pinos com a placa em uso.
+- `diagnostico_i2c.py` reescrito: em vez de chutar pinos, faz um teste eletrico em GPIO15/16 com pull-down interno. Se um modulo I2C estiver alimentado, seus pull-ups mantem as linhas em nivel alto. Isso separa "sem energia" de "pino errado". AINDA NAO EXECUTADO - depende de religar o cabo.
+- Hipotese acumulada: LCD, PCA9685 e RC522 mortos + DHT11 intermitente apontam todos para alimentacao/contato na protoboard, nao para pecas queimadas.
+
+## ACHADO DECISIVO: fio do SDA (20/10/2026)
+
+- Usuario relatou que o pino 5V da ESP32 nao esta entregando corrente.
+- Teste eletrico em GPIO15/16 (pull-down interno, lendo o nivel):
+    SDA (GPIO15): BAIXO
+    SCL (GPIO16): ALTO
+- Interpretacao: os pull-ups de um modulo I2C vao ao MESMO VCC. SCL em alto prova
+  que existe modulo ALIMENTADO conectado. SDA em baixo prova que esse fio
+  especifico NAO chega ao modulo - rompido por dentro, fileira errada, ou caiu
+  numa fileira de GND (o que puxaria para baixo exatamente assim).
+- Portanto o LCD nao esta sem energia: esta sem a linha de dados. Trocar o jumper
+  do SDA e conferir a fileira antes de qualquer outra coisa.
+- RC522 continua `VersionReg: 0xff` - problema separado, na alimentacao 3V3 dele.
+- LED GPIO4 e PIR GPIO7 seguem OK.
+- A serial caiu de novo no meio da captura (ClearCommError/PermissionError 13).
+  Terceira ocorrencia hoje. Suspeita de cabo USB ruim; sugerido trocar o cabo.
+
+## LCD RESOLVIDO (20/10/2026)
+
+- Usuario refez a fiacao apos notar que o pino 5V da ESP32 nao estava entregando corrente.
+- Teste eletrico em GPIO15/16 com pull-down interno: ambas as linhas em nivel ALTO -> havia modulo I2C alimentado. Scan com SoftI2C a 50 kHz encontrou `0x27`. Ou seja, o LCD estava vivo; quem nao falava com ele era o firmware.
+- CAUSA: `_conectar_plus()` abria o barramento com I2C de hardware a **10 kHz**, e nessa configuracao a placa devolvia `[Errno 19] ENODEV`. Com **SoftI2C a 100 kHz** o `0x27` responde normalmente.
+- Foram duas variaveis mudadas de uma vez (SoftI2C e frequencia); nao da para cravar qual era a culpada isoladamente. A correcao cobre as duas e esta documentada no codigo.
+- `_conectar_plus()` e `_connect_lcd()` passaram a usar SoftI2C a 100 kHz, com queda para I2C de hardware caso alguma build nao traga SoftI2C.
+- `tests/test_firmware_lcd.py` travava `freq == 10000` como valor aprovado; o teste foi corrigido para 100000, com o motivo registrado ali mesmo. 14/14 testes passando.
+- Serial apos a gravacao confirma: `LCD: T:33C U:10% | Movimento: NAO` e `LCD: alerta -> ! MOVIMENTO !`. Sem nenhum ENODEV.
+
+### Estado dos modulos nesta data
+- FUNCIONANDO: LED GPIO4, PIR GPIO7, DHT11 GPIO6 (33 C, umidade ~10% - valor ainda suspeito), LCD I2C 0x27 com o painel animado.
+- PENDENTE: RC522 (agora `VersionReg: 0x0` no SPI(1) e `0xff` no SoftSPI - mudou de comportamento apos a refiacao, mas ainda nao responde).
+- PENDENTE: Wi-Fi sem rede salva (`wifi.json` ausente). A placa sobe em modo JARVIS-SETUP. O scan de redes do firmware novo ja lista as redes visiveis com intensidade de sinal, o que facilita escolher a certa.
+
+## Wi-Fi conectado e controle remoto validado (20/10/2026)
+
+- Placa conectada a rede do usuario. IP: **192.168.0.7** (o PC e 192.168.0.6, mesma sub-rede).
+- A credencial foi gravada por arquivo temporario, apagado logo apos o envio; nao ficou em nenhum .bat nem em log.
+- VALIDADO de ponta a ponta pela rede, sem cabo: `GET /status` devolve o JSON dos sensores; `GET /led/on` e `/led/off` acendem e apagam o LED de verdade (confirmado pelo campo `led` mudando de true para false).
+- Endpoints ativos: `/` (painel no navegador), `/status`, `/led/on`, `/led/off`, `/led/auto`, `/acordar-pc`, `/wifi`.
+- `seguranca/config.json` passou de `modo: serial` para `modo: http` apontando para 192.168.0.7 — a vigilancia deixa de ocupar a COM7, entao testes e vigilancia podem rodar juntos.
+
+### Piscada do LCD
+- Usuario relatou o LCD variando de intensidade.
+- Causa encontrada no codigo: `LCD1602Plus.write_at()` zerava o cache de linhas (`self._lines = None`), entao o batimento do canto obrigava a redesenhar os 32 caracteres da tela a cada segundo.
+- Corrigido: `write_at` agora atualiza so o trecho alterado no cache, e `show()` volta a pular linhas iguais. Trafego no barramento cai drasticamente.
+- Se a piscada persistir apos essa correcao, a causa restante e alimentacao: o usuario reportou que o pino 5V da ESP32 nao entrega corrente, e o backlight do LCD puxa dezenas de mA. A solucao seria alimentar o trilho de 5V pelo modulo externo (o da foto, com plugue e jumpers de 3,3V/5V por trilho), sempre com o GND em comum com a ESP32.
+
+## Retestes pela rede, sem cabo (20/10/2026, 18:15)
+
+- Cabo USB desconectado no momento do teste (`no ports found`), mas a placa continua viva no Wi-Fi: todos os testes abaixo foram feitos por HTTP em 192.168.0.7, sem tocar na COM.
+- LED: `/led/on` -> `"led": true`; `/led/off` -> `"led": false`; `/led/auto` confirmado. Controle remoto 100%.
+- DHT11: 6 leituras seguidas em 18 s, todas 32 C / 8%. Sem nenhum timeout - bem mais estavel que antes da refiacao.
+- PIR: ficou em `motion: true` nas 6 leituras seguidas (18 s). Pode ser movimento real continuo, mas tambem bate com o trimpot de "Time Delay" do HC-SR501 ajustado alto: um unico disparo mantem a saida alta por minutos. Verificar girando esse trimpot para o minimo.
+- UMIDADE 8%: valor segue implausivel para ambiente interno. Temperatura coerente e umidade travada em ~8% e padrao de DHT11 de baixa qualidade com o canal de umidade defeituoso. Candidato natural a troca pelo BME280 ja previsto no roteiro de compras.
+- `/alerta` NAO existe no firmware gravado: a tentativa de adicionar essa rota falhou na edicao e nunca entrou. A rota devolve a pagina de controle. Adicionar quando o cabo voltar.
+- BLOQUEADOS por falta de cabo: RC522, varredura I2C e verificacao do LCD (nao ha endpoint que reporte a saude do LCD).
+
+## Verificacao das duas suspeitas (20/10/2026, 19:05)
+
+Observacao de 90 s pela rede, 18 leituras a cada 5 s, com o usuario orientado a ficar parado.
+
+- PIR: 18 de 18 leituras em `motion: true`. Nunca baixou.
+  RESSALVA: 90 s nao distingue "trimpot de Time Delay no maximo" (que segura a saida por ate ~5 min) de "travado por fiacao/defeito" - os dois produzem o mesmo resultado nesse intervalo. Teste decisivo pendente: girar o trimpot todo no anti-horario (minimo ~3 s) e repetir. Se baixar, era o trimpot.
+- Umidade: variou apenas de 10% para 11% em 90 s; temperatura cravada em 32 C o tempo todo.
+  RESSALVA: o proprio 32 C e suspeito. Se a sala nao estiver a 32 C, o sensor esta lendo calor proprio (auto-aquecimento ou posicionado perto de componente quente). Como a umidade relativa cai quando a temperatura sobe, parte do valor baixo pode ser real: um ambiente a 24 C com 20% de umidade leria cerca de 11% a 32 C. Portanto NAO esta provado que o canal de umidade esta defeituoso - falta saber a temperatura real da sala.
+- Conclusao: nenhuma das duas suspeitas esta fechada. Ambas dependem de uma acao fisica (girar o trimpot; medir a temperatura ambiente) antes de trocar qualquer peca.
+- Cabo USB seguia desconectado; RC522, varredura I2C e LCD continuam sem como ser testados.
+
+## Ligar e suspender o PC (20/10/2026, 19:20)
+
+- Decisao: SUSPENDER, nunca desligar. O PC nao tem porta Ethernet (so a Intel Wireless-AC 9260), e com a maquina desligada a placa Wi-Fi fica sem energia - o pacote magico nao chega a ninguem. Da suspensao ela continua alimentada.
+- `scripts/pc_agent.py` (escrito pelo ChatGPT) so tinha `/shutdown` e `/cancel`. Foi adicionada a acao **`/sleep`**:
+  - confirmacao propria ("SLEEP"), separada da do desligamento;
+  - suspende por `SetSuspendState(0, 1, 0)` - pede suspensao, nao hibernacao;
+  - nao altera o estado `pending`, entao um desligamento agendado continua cancelavel;
+  - devolve 503 em vez de fingir sucesso quando o Windows recusa.
+  - IMPORTANTE: exige `powercfg -h off` feito antes, senao o Windows hiberna assim mesmo e o Wake-on-LAN nao funciona.
+- Adicionados 4 testes em `tests/test_pc_agent.py` cobrindo a acao nova (suspende sem rodar shutdown, exige a confirmacao certa, nao atrapalha desligamento agendado, reporta falha). Passam. As 2 falhas restantes do arquivo sao as de sempre: esperam `\shutdown.exe` com barra invertida e quebram ao rodar em Linux.
+- Configuracao do agente gravada em `agente/pc_agent.json` (so o hash do token) com o token em claro em `agente/TOKEN.txt`, porque a ESP32 precisa dele. Rede permitida 192.168.0.0/24, porta 8765. `agente/ligar_agente.bat` sobe o agente apontando para essa configuracao.
+- Firmware da ESP32 ganhou a rota **`/dormir-pc`** e o botao "Suspender o PC" no painel. Ela faz um POST autenticado para o agente por socket cru (urequests nem sempre existe na build). Trata 401 e 403 com mensagem propria em vez de falhar em silencio.
+- PENDENTE DE DEPLOY: o cabo USB estava desconectado, entao o firmware novo ainda nao foi gravado na placa.
+
+## 5V da ESP32 nao entrega corrente - hipotese principal
+- A placa tem duas portas USB-C (nativa e UART) e em varias ESP32-S3 DevKitC o pino 5V esta ligado ao VBUS de apenas uma delas. O Windows identifica `VID:PID=303A:4001`, ou seja, o usuario esta na porta NATIVA. Testar a outra porta e o primeiro passo, custa 10 segundos.
+- Recomendacao independente disso: alimentar os perifericos pelo modulo externo, nunca pelo USB (500 mA nao sustentam LCD + PCA9685 + servo). O 5V externo vai no trilho dos perifericos, NUNCA no pino 5V da ESP32; o que une os dois lados e so o GND comum.
+
+## Firmware com controle de energia no ar (20/10/2026, 21:30)
+
+- Firmware e painel gravados com sucesso. Placa conectada: 192.168.0.7. LCD lendo normalmente (`T:30C U:16%`).
+- Painel confirma os dois botoes: "Acordar o PC" e "Suspender o PC".
+- `/acordar-pc` responde (Wake-on-LAN e inofensivo com o PC ja ligado, serve so para validar a rota).
+- `/dormir-pc` NAO foi disparado de proposito: ele suspenderia o PC e derrubaria a sessao. O teste cabe ao usuario, pelo celular.
+- O agente de energia nao estava rodando. Observacao util: o device_bash sai com IP 172.16.10.3, fora do 192.168.0.0/24, entao o agente o rejeitaria mesmo ligado - a restricao de rede esta correta e a ESP32 (192.168.0.7) passa por estar dentro da faixa.
+
+### DHT11 reabilitado
+- Leituras de 32 C / 8% passaram para 28 C / 21% e depois 30 C / 14-16%. A umidade acompanha a temperatura na direcao fisicamente esperada.
+- Conclusao: o canal de umidade do DHT11 FUNCIONA. Os valores baixos anteriores vinham de calor proprio/posicionamento, nao de defeito. A troca pelo BME280 deixa de ser necessaria para corrigir defeito - vira so melhoria de precisao, se o usuario quiser.
+
+## Agente de energia na inicializacao do Windows (20/10/2026, 21:45)
+
+- Critica justa do usuario: todos os servicos (agente, vigilancia, guardiao do sono, voz) tinham sido entregues como "clique nesse .bat", sem nenhum subir sozinho. Corrigido para o agente.
+- `agente/iniciar_oculto.vbs` lanca `_rodar_agente.bat` com janela oculta; o .bat registra inicio, saida e parada em `agente/agente.log`, para que um servico invisivel ainda deixe rastro quando morrer.
+- `agente/INSTALAR_NA_INICIALIZACAO.bat` copia o .vbs para a pasta Startup do usuario (nao exige admin), inicia o agente na hora e confere o log para confirmar que subiu. `REMOVER_DA_INICIALIZACAO.bat` desfaz.
+- ERRO REPETIDO: a primeira versao do instalador usava blocos `if ... ( ... ) else ( ... )` e nao rodou - mesmo problema de parenteses em .bat que ja tinha derrubado o `descobrir_rede.bat` horas antes nesta sessao. Reescrito com goto/labels. REGRA: nao usar blocos entre parenteses nos .bat deste projeto.
+- VALIDADO: `GET /health` em 192.168.0.6:8765 devolve `{"name": "JARVIS PC agent", "status": "ready", "shutdown_pending": false}`.
+- OBSERVACAO DE SEGURANCA: a consulta partiu do device_bash (IP 172.16.10.3, fora de 192.168.0.0/24) e mesmo assim recebeu 200, nao 403 - o trafego chega NAT'd com endereco da rede local. O filtro de rede nao protege contra quem passa pela pilha de rede do proprio PC; a protecao efetiva do /sleep e /shutdown e o token. Nao e defeito do agente, mas convem nao confiar so no filtro de IP.
+- FALTA AINDA, e nao e opcional: rodar `powercfg -h off` como administrador. Sem isso o Windows hiberna em vez de suspender, a placa Wi-Fi perde energia e o Wake-on-LAN nunca acorda o PC.
+
+## Reorientacao do projeto: o assistente, enfim (20/10/2026, 21:55)
+
+- Critica do usuario, e procede: a sessao inteira foi gasta em protoboard, trilho de 5V e piscada de LCD. Isso e uma estacao de sensores, nao um assistente. O nucleo (voz + agente) estava em ZERO - `setup_voice.bat` nunca tinha rodado e nenhum pacote de voz estava instalado.
+- Reenquadramento: a ESP32 e UMA ferramenta do agente (as maos no mundo fisico), nao o projeto. O projeto e o agente que roda no PC.
+- Criada a pasta `jarvis/` com o assistente de verdade:
+  - `voz.py` - openWakeWord ("hey_jarvis") para acordar, faster-whisper para transcrever, voz do proprio Windows para responder. Tudo local, nada sai da maquina.
+  - `cerebro.py` - conversa com um modelo local pelo Ollama (127.0.0.1:11434) e devolve qual acao tomar + o que falar. Se o modelo fugir do formato JSON, o JARVIS diz que nao entendeu em vez de inventar uma acao: errar em silencio num assistente que mexe no PC e pior do que admitir duvida.
+  - `ferramentas.py` - o que ele sabe fazer: hora, abrir programa/site, pesquisar na web, ler sensores da ESP32, ligar/desligar a luz, suspender o PC. NAO existe ferramenta de "rodar qualquer comando" - poder demais na mao de um modelo que erra. Acoes marcadas como perigosas exigem confirmacao falada antes de executar.
+  - `jarvis.py` - o laco principal, com `--texto` para testar cerebro e acoes sem microfone.
+- RESSALVA HONESTA: um modelo local de 7B escolhe ferramenta com bem menos precisao que um modelo de ponta. Para a qualidade que o usuario imagina ("como um agente"), o cerebro deveria ser um modelo de ponta por API. O Ollama foi escolhido por ser gratuito, privado e por ja haver `.ollama` na maquina. Trocar o cerebro e mexer so em `cerebro.py`.
+- PENDENTE: rodar `jarvis\INSTALAR.bat`, ter o Ollama no ar com um modelo (`ollama pull qwen2.5:7b`), e testar primeiro pelo `JARVIS_MODO_TEXTO.bat`.
