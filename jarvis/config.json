@@ -8,10 +8,26 @@
   },
   "agente_energia": {
     "url": "http://192.168.0.6:8765",
-    "intervalo_s": 10
+    "intervalo_s": 10,
+    "token": "C:/JARVIS/agente/TOKEN.txt"
   },
   "cerebro": {
-    "tipo": "simulado",
-    "modelo": "claude-haiku-5-5"
+    "tipo": "anthropic",
+    "modelo": "claude-haiku-5-5",
+    "nome": "Claude Haiku 5.5",
+    "esforco": "low",
+    "ollama_url": "http://127.0.0.1:11434",
+    "ollama_modelo": "qwen3.5:4b"
+  },
+  "programas": {
+    "bloco de notas": "notepad.exe",
+    "calculadora": "calc.exe",
+    "explorador de arquivos": "explorer.exe",
+    "gerenciador de tarefas": "taskmgr.exe",
+    "paint": "mspaint.exe",
+    "configuracoes do windows": "ms-settings:",
+    "chrome": "chrome.exe",
+    "discord": "discord:",
+    "whatsapp": "whatsapp:"
   }
 }

@@ -30,6 +30,11 @@ class Placa:
         r = await self.cliente.get(self.url + caminho)
         r.raise_for_status()
 
+    async def acordar_pc(self):
+        r = await self.cliente.get(self.url + "/acordar-pc", headers={"User-Agent": "curl/jarvis"})
+        r.raise_for_status()
+        return r.text.strip()
+
     async def fechar(self):
         await self.cliente.aclose()
 

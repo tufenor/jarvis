@@ -29,7 +29,7 @@ class Painel:
             "ultima_resposta": "",
             "desde": agora_iso(),
         }
-        self.cerebro = {"nome": nome_cerebro, "online": True}
+        self.cerebro = {"nome": nome_cerebro, "online": True, "motivo": ""}
         self.placa = {
             "online": False,
             "ultimo_contato": None,
@@ -75,6 +75,8 @@ class Painel:
                 lista.append({"nivel": "atencao", "texto": f"Temperatura alta: {p['temperatura']} °C"})
             if p["umidade"] is not None and p["umidade"] < 20:
                 lista.append({"nivel": "atencao", "texto": f"Ar muito seco: {p['umidade']} %"})
+        if not self.cerebro["online"]:
+            lista.append({"nivel": "critico", "texto": f"Cérebro indisponível: {self.cerebro.get('motivo', '')}"})
         if self.sistema["agente_energia"] is False:
             lista.append({"nivel": "atencao", "texto": "Agente de energia do PC fora do ar"})
         if self.agente["estado"] == "erro":

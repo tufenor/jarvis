@@ -45,12 +45,30 @@
 
   // ---- estado local (retorno imediato, antes do servidor responder) ------------
 
+  // Enquanto pensa ou executa, o detalhe ganha um cronômetro: espera com
+  // número andando é espera explicada; sem ele parece travado.
+  var cronometro = { desde: 0, base: "" };
+
   function mostrarEstado(estado, detalhe) {
+    if (estado !== document.body.dataset.estado || (detalhe !== undefined && detalhe !== cronometro.base)) {
+      cronometro.desde = performance.now();
+    }
     document.body.dataset.estado = estado;
     nucleo.mudarEstado(estado);
     $("estado").textContent = NOMES_ESTADO[estado] || estado.toUpperCase();
-    if (detalhe !== undefined) $("detalhe").textContent = detalhe;
+    if (detalhe !== undefined) cronometro.base = detalhe;
+    atualizarDetalhe();
   }
+
+  function atualizarDetalhe() {
+    var estado = document.body.dataset.estado;
+    var texto = cronometro.base;
+    if (estado === "pensando" || estado === "executando") {
+      texto += " · " + ((performance.now() - cronometro.desde) / 1000).toFixed(1) + " s";
+    }
+    $("detalhe").textContent = texto;
+  }
+  setInterval(atualizarDetalhe, 100);
 
   // ---- render do retrato do servidor -------------------------------------------
 
@@ -62,6 +80,7 @@
 
     indicador("ind-placa", p.online, p.online ? "ONLINE" : "OFFLINE");
     indicador("ind-cerebro", r.cerebro.online, r.cerebro.nome.toUpperCase());
+    $("ind-cerebro").title = r.cerebro.online ? "" : (r.cerebro.motivo || "");
 
     $("v-temp").textContent = p.online ? numero(p.temperatura, 0) : "--";
     $("v-umid").textContent = p.online ? numero(p.umidade, 0) : "--";

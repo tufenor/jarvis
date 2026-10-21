@@ -269,3 +269,12 @@ Observacao de 90 s pela rede, 18 leituras a cada 5 s, com o usuario orientado a 
 - Etapa 1 entregue: `python -m jarvis` (ou `INICIAR_JARVIS.bat`) sobe FastAPI em http://localhost:8080 (e na rede, para o celular). Interface por WebSocket, núcleo em canvas com uma forma por estado, agente SIMULADO. Ações de luz chamam a ESP32 de verdade.
 - 55 testes passando (12 novos em `tests/test_servidor.py`).
 - PROBLEMA ABERTO: a ESP32 responde ping em 192.168.0.7, mas a porta 80 não aceita conexão (servidor HTTP da placa travado). O painel mostra "placa offline". Precisa de reset físico da placa (tirar e pôr a energia).
+
+## Etapa 2 — cérebro e ferramentas (21/10/2026)
+
+- `jarvis/cerebro.py`: Claude (API Anthropic, padrão `claude-haiku-5-5`, esforço low, ferramentas `strict`) e Ollama (`qwen3.5:4b`) atrás da mesma interface. Troca em `jarvis/config.json` → `cerebro.tipo` ("anthropic" | "ollama" | "simulado").
+- `jarvis/ferramentas.py`: hora/data, abrir programa (lista fechada em `config.json → programas`), abrir site (só http/https), pesquisar na web, ler sensores, luz, acordar PC, suspender PC. Sem ferramenta de comando livre.
+- `jarvis/agente.py`: suspender pede "sim" explícito (expira em 60 s); chamada inválida ou resposta fora do formato → "Não entendi o pedido com segurança"; histórico só é cortado no fim (exigência da API).
+- 76 testes passando (21 novos em `tests/test_agente.py`). Um deles achou e fechou uma brecha: `javascript:alert(1)` passava como site.
+- Testado de verdade com Ollama qwen3.5:4b: primeira resposta 65 s (carga do modelo na GPU), depois 0,5–3 s. Hora, calculadora, pesquisa e recusa da suspensão funcionaram.
+- NÃO TESTADO com Claude Haiku 5.5: `.env` ainda sem chave. O painel mostra "Cérebro indisponível: sem chave da API no .env".

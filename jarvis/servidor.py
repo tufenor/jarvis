@@ -13,8 +13,11 @@ from fastapi.responses import FileResponse
 from fastapi.staticfiles import StaticFiles
 from pydantic import BaseModel
 
+from .agente import Agente
+from .cerebro import carregar_env, criar_cerebro
 from .config import PASTA
 from .estado import Painel, agora_iso
+from .ferramentas import criar_ferramentas
 from .placa import ACOES_LUZ, Placa, agente_energia_no_ar, descrever_erro
 from .simulador import AgenteSimulado
 
@@ -51,16 +54,31 @@ async def vigiar_sistema(painel, url_agente, intervalo_s):
         await asyncio.sleep(intervalo_s)
 
 
-def criar_app(config, placa=None, iniciar_vigias=True):
+def criar_agente(config, painel, placa, cerebro=None, abrir=None):
+    if config["cerebro"]["tipo"] == "simulado" and cerebro is None:
+        return AgenteSimulado(painel)
+    extras = {"abrir": abrir} if abrir else {}
+    ferramentas = criar_ferramentas(config, placa, **extras)
+    cerebro = cerebro or criar_cerebro(config["cerebro"], ferramentas)
+    painel.cerebro["nome"] = cerebro.nome
+    return Agente(painel, cerebro, ferramentas)
+
+
+def criar_app(config, placa=None, iniciar_vigias=True, cerebro=None, abrir=None):
+    # A chave da API mora no .env (fora do git); precisa estar no ambiente
+    # antes de o cliente da Anthropic ser criado.
+    carregar_env(PASTA.parent / ".env")
     painel = Painel(nome_cerebro=config["cerebro"]["tipo"])
     placa = placa or Placa(config["placa"]["url"], config["placa"]["timeout_s"])
-    agente = AgenteSimulado(painel)
+    agente = criar_agente(config, painel, placa, cerebro, abrir)
 
     @contextlib.asynccontextmanager
     async def ciclo_de_vida(app):
         tarefas = []
-        painel.registrar("sistema", "JARVIS iniciado (agente simulado — etapa 1)")
+        painel.registrar("sistema", f"JARVIS iniciado — cérebro: {painel.cerebro['nome']}")
         if iniciar_vigias:
+            if isinstance(agente, Agente):
+                tarefas.append(asyncio.create_task(agente.verificar_cerebro()))
             tarefas.append(asyncio.create_task(
                 vigiar_placa(painel, placa, config["placa"]["intervalo_s"])))
             tarefas.append(asyncio.create_task(

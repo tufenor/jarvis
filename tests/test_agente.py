@@ -1,0 +1,284 @@
+import asyncio
+import json
+import sys
+import unittest
+from datetime import datetime
+from pathlib import Path
+from types import SimpleNamespace
+
+import httpx
+
+ROOT = Path(__file__).resolve().parents[1]
+sys.path.insert(0, str(ROOT))
+
+from jarvis.agente import NAO_ENTENDI, Agente, eh_confirmacao
+from jarvis.cerebro import Chamada, CerebroAnthropic, CerebroOllama, Passo
+from jarvis.estado import Painel
+from jarvis.ferramentas import ErroFerramenta, criar_ferramentas, normalizar_site, validar
+
+CONFIG = {
+    "agente_energia": {"url": "http://agente.invalido", "token": "inexistente.txt"},
+    "programas": {"calculadora": "calc.exe", "bloco de notas": "notepad.exe"},
+}
+
+
+class PlacaFalsa:
+    def __init__(self):
+        self.acoes = []
+
+    async def ler_status(self):
+        return {"temperatura": 27, "umidade": 40, "movimento": False, "led": True}
+
+    async def acao(self, nome):
+        self.acoes.append(nome)
+
+    async def acordar_pc(self):
+        return "PC acordando"
+
+
+class CerebroFalso:
+    """Devolve passos roteirizados e registra o que o agente mandou."""
+    nome = "falso"
+
+    def __init__(self, passos):
+        self.passos = list(passos)
+        self.historico = []
+        self.devolvidos = []
+
+    async def disponivel(self):
+        return True, ""
+
+    def marcar(self):
+        return len(self.historico)
+
+    def desfazer(self, marca):
+        del self.historico[marca:]
+
+    def novo_dialogo(self):
+        self.historico = []
+
+    def cheio(self):
+        return False
+
+    async def falar(self, texto):
+        self.historico.append(("user", texto))
+        return self._proximo()
+
+    async def devolver(self, resultados):
+        self.devolvidos.append(resultados)
+        self.historico.append(("resultados", resultados))
+        return self._proximo()
+
+    def _proximo(self):
+        p = self.passos.pop(0)
+        if isinstance(p, Exception):
+            raise p
+        self.historico.append(("assistant", p))
+        return p
+
+
+def montar(passos):
+    painel = Painel()
+    placa = PlacaFalsa()
+    abertos = []
+    ferramentas = criar_ferramentas(CONFIG, placa, abrir=abertos.append,
+                                    agora=lambda: datetime(2026, 10, 21, 14, 5))
+    executadas = []
+
+    async def suspender_falso():
+        executadas.append("suspender_pc")
+        return "Suspendendo o computador."
+    ferramentas["suspender_pc"].funcao = suspender_falso
+
+    cerebro = CerebroFalso(passos)
+    agente = Agente(painel, cerebro, ferramentas)
+
+    async def sem_espera(segundos, gerador):
+        pass
+    agente._niveis = sem_espera
+    return agente, cerebro, painel, placa, abertos, executadas
+
+
+def rodar(agente, *textos):
+    async def tudo():
+        for t in textos:
+            await agente.processar(t)
+    asyncio.run(tudo())
+
+
+def chamada(nome, **args):
+    return Passo(chamadas=[Chamada("id-" + nome, nome, args)])
+
+
+class AgenteTests(unittest.TestCase):
+    def test_resposta_simples_chega_ao_painel_e_volta_ao_repouso(self):
+        agente, _, painel, *_ = montar([Passo(texto="Olá, senhor.")])
+        rodar(agente, "oi")
+        self.assertEqual(painel.agente["ultima_resposta"], "Olá, senhor.")
+        self.assertEqual(painel.agente["estado"], "repouso")
+
+    def test_ferramenta_roda_e_o_resultado_volta_ao_cerebro(self):
+        agente, cerebro, painel, *_ = montar([chamada("hora_e_data"), Passo(texto="São 14:05.")])
+        rodar(agente, "que horas são")
+        self.assertIn("14:05", cerebro.devolvidos[0][0].texto)
+        self.assertEqual(painel.agente["ultima_resposta"], "São 14:05.")
+
+    def test_ferramenta_inexistente_vira_nao_entendi_sem_executar_nada(self):
+        agente, cerebro, painel, placa, abertos, _ = montar([chamada("rodar_comando", cmd="format c:")])
+        rodar(agente, "formata tudo")
+        self.assertEqual(painel.agente["ultima_resposta"], NAO_ENTENDI)
+        self.assertEqual((placa.acoes, abertos), ([], []))
+        self.assertEqual(cerebro.historico, [], "o turno recusado deve sair do histórico")
+
+    def test_argumento_fora_da_lista_vira_nao_entendi(self):
+        agente, _, painel, _, abertos, _ = montar([chamada("abrir_programa", programa="cmd.exe")])
+        rodar(agente, "abre o cmd")
+        self.assertEqual(painel.agente["ultima_resposta"], NAO_ENTENDI)
+        self.assertEqual(abertos, [])
+
+    def test_resposta_fora_do_formato_vira_nao_entendi(self):
+        agente, _, painel, *_ = montar([Passo(problema="resposta vazia")])
+        rodar(agente, "hm")
+        self.assertEqual(painel.agente["ultima_resposta"], NAO_ENTENDI)
+
+    def test_acao_perigosa_espera_o_sim_antes_de_rodar(self):
+        agente, cerebro, painel, *_, executadas = montar(
+            [chamada("suspender_pc"), Passo(texto="Boa noite.")])
+        rodar(agente, "suspende o pc")
+        self.assertEqual(executadas, [], "não pode suspender antes da confirmação")
+        self.assertIn("Confirma", painel.agente["ultima_resposta"])
+        rodar(agente, "sim, pode")
+        self.assertEqual(executadas, ["suspender_pc"])
+        self.assertEqual(painel.agente["ultima_resposta"], "Boa noite.")
+
+    def test_qualquer_coisa_diferente_de_sim_cancela_a_acao_perigosa(self):
+        agente, cerebro, painel, *_, executadas = montar(
+            [chamada("suspender_pc"), Passo(texto="Tudo bem, não suspendi.")])
+        rodar(agente, "suspende o pc", "não, espera")
+        self.assertEqual(executadas, [])
+        self.assertIn("NÃO confirmou", cerebro.devolvidos[0][0].texto)
+
+    def test_falha_de_ferramenta_e_devolvida_como_erro(self):
+        agente, cerebro, *_ = montar([chamada("ler_sensores"), Passo(texto="A placa não respondeu.")])
+
+        async def placa_morta():
+            raise ErroFerramenta("a placa não respondeu")
+        agente.ferramentas["ler_sensores"].funcao = placa_morta
+        rodar(agente, "qual a temperatura")
+        self.assertTrue(cerebro.devolvidos[0][0].erro)
+
+    def test_cerebro_fora_do_ar_mostra_erro_e_limpa_o_historico(self):
+        agente, cerebro, painel, *_ = montar([httpx.ConnectError("sem rede")])
+
+        async def tudo():
+            original = asyncio.sleep
+
+            async def rapido(_):
+                await original(0)
+            import jarvis.agente as mod
+            mod.asyncio.sleep, antigo = rapido, mod.asyncio.sleep
+            try:
+                await agente.processar("oi")
+            finally:
+                mod.asyncio.sleep = antigo
+        asyncio.run(tudo())
+        self.assertTrue(any(a["tipo"] == "erro" for a in painel.atividade))
+        self.assertFalse(any(a["tipo"] == "cerebro" for a in painel.atividade))
+        self.assertEqual(cerebro.historico, [])
+
+    def test_luz_chega_na_placa(self):
+        agente, _, _, placa, *_ = montar([chamada("controlar_luz", modo="desligar"), Passo(texto="Apagada.")])
+        rodar(agente, "apaga a luz")
+        self.assertEqual(placa.acoes, ["luz_desligar"])
+
+
+class ConfirmacaoTests(unittest.TestCase):
+    def test_sim_e_variacoes(self):
+        for t in ["sim", "Sim, pode", "pode sim", "Confirmo.", "OK"]:
+            self.assertTrue(eh_confirmacao(t), t)
+
+    def test_nao_e_ambiguos(self):
+        for t in ["não", "nao pode", "sim, não", "talvez", "", "espera"]:
+            self.assertFalse(eh_confirmacao(t), t)
+
+
+class FerramentasTests(unittest.TestCase):
+    def setUp(self):
+        self.f = criar_ferramentas(CONFIG, PlacaFalsa(), abrir=lambda a: None)
+
+    def test_campo_extra_e_recusado(self):
+        self.assertIsNotNone(validar(self.f["controlar_luz"], {"modo": "ligar", "forca": "max"}))
+
+    def test_so_abre_sites_http(self):
+        for ruim in ["javascript:alert(1)", "file:///c:/windows", "ftp://x.com", "a b.com"]:
+            with self.assertRaises(ErroFerramenta, msg=ruim):
+                normalizar_site(ruim)
+        self.assertEqual(normalizar_site("youtube.com"), "https://youtube.com")
+
+    def test_programa_abre_o_executavel_da_lista(self):
+        abertos = []
+        f = criar_ferramentas(CONFIG, PlacaFalsa(), abrir=abertos.append)
+        asyncio.run(f["abrir_programa"].funcao(programa="calculadora"))
+        self.assertEqual(abertos, ["calc.exe"])
+
+    def test_nao_existe_ferramenta_de_comando_livre(self):
+        for nome in self.f:
+            self.assertNotIn("comando", nome)
+            self.assertNotIn("shell", nome)
+
+    def test_suspender_sem_token_falha_com_mensagem(self):
+        with self.assertRaises(ErroFerramenta):
+            asyncio.run(self.f["suspender_pc"].funcao())
+
+
+class CerebroAnthropicTests(unittest.TestCase):
+    def cerebro(self, resposta):
+        chamadas = []
+
+        async def create(**kw):
+            chamadas.append(kw)
+            return resposta
+        cliente = SimpleNamespace(messages=SimpleNamespace(create=create))
+        f = criar_ferramentas(CONFIG, PlacaFalsa(), abrir=lambda a: None)
+        return CerebroAnthropic({"modelo": "claude-haiku-5-5"}, f, cliente=cliente), chamadas
+
+    def test_le_chamada_de_ferramenta_e_texto(self):
+        resp = SimpleNamespace(stop_reason="tool_use", content=[
+            SimpleNamespace(type="text", text="Vou ver."),
+            SimpleNamespace(type="tool_use", id="t1", name="ler_sensores", input={}),
+        ])
+        c, chamadas = self.cerebro(resp)
+        passo = asyncio.run(c.falar("temperatura?"))
+        self.assertEqual(passo.chamadas[0].nome, "ler_sensores")
+        self.assertEqual(passo.texto, "Vou ver.")
+        self.assertTrue(all(t["strict"] for t in chamadas[0]["tools"]))
+        self.assertIs(c.historico[-1]["content"], resp.content, "histórico guarda o conteúdo inteiro")
+
+    def test_recusa_vira_problema(self):
+        c, _ = self.cerebro(SimpleNamespace(stop_reason="refusal", content=[]))
+        self.assertTrue(asyncio.run(c.falar("x")).problema)
+
+
+class CerebroOllamaTests(unittest.TestCase):
+    def cerebro(self, mensagem):
+        def responder(req):
+            return httpx.Response(200, json={"message": mensagem})
+        cliente = httpx.AsyncClient(transport=httpx.MockTransport(responder))
+        f = criar_ferramentas(CONFIG, PlacaFalsa(), abrir=lambda a: None)
+        return CerebroOllama({}, f, cliente=cliente)
+
+    def test_le_tool_calls(self):
+        c = self.cerebro({"role": "assistant", "content": "", "tool_calls": [
+            {"function": {"name": "controlar_luz", "arguments": {"modo": "ligar"}}}]})
+        passo = asyncio.run(c.falar("liga a luz"))
+        self.assertEqual((passo.chamadas[0].nome, passo.chamadas[0].argumentos),
+                         ("controlar_luz", {"modo": "ligar"}))
+
+    def test_argumentos_ilegiveis_viram_problema(self):
+        c = self.cerebro({"role": "assistant", "content": "", "tool_calls": [
+            {"function": {"name": "controlar_luz", "arguments": "{modo: ligar"}}]})
+        self.assertTrue(asyncio.run(c.falar("liga")).problema)
+
+
+if __name__ == "__main__":
+    unittest.main()
