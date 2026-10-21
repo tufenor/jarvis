@@ -303,3 +303,43 @@ Observacao de 90 s pela rede, 18 leituras a cada 5 s, com o usuario orientado a 
 - QUEM FALA: `jarvis/locutores.py` (sherpa-onnx + WeSpeaker ResNet34, `modelos/locutor/`, ~0,14 s por voz). Comandos: "Jarvis, aprende minha voz" (pergunta o nome e pede 3 frases), "Jarvis, esquece minha voz", "quem sou eu?". Só a impressão (256 números) é salva em `dados/vozes.json` (fora do git); o áudio é descartado. O nome de quem falou vai ao modelo como `[Nome] pedido`.
 - NÃO TESTADO com humanos: o cadastro por voz de ponta a ponta, a precisão de reconhecer duas pessoas reais, e a interrupção com voz real (só simulada digitalmente sobre eco gravado de verdade).
 - 101 testes passando (16 novos em `tests/test_vozes.py`).
+
+## Velocidade: 3x mais rápido do pedido até a primeira palavra (21/10/2026)
+
+Medido com a API real, Piper já carregado (como no app de verdade), mesma máquina,
+desligando/ligando as melhorias:
+
+| pedido | antes | depois |
+|---|---|---|
+| "que horas são?" | 3,88 s | **1,12 s** |
+| "qual a temperatura do quarto?" | 3,61 s | **1,17 s** |
+| "abre o YouTube" | 2,61 s | **1,91 s** |
+| "me explica..." (1ª palavra) | 5,31 s | **2,59 s** |
+
+O que entrou:
+- ATALHO LOCAL (já vinha do commit edc4aff, do Codex): hora/data e sensores são
+  reconhecidos por regex e executados sem consultar o cérebro (0,000 s na ação).
+- PULAR A 2ª CONSULTA (`Ferramenta.resposta_pronta`, também do edc4aff): quando a
+  ferramenta já devolve frase falável, não se pede paráfrase ao modelo.
+  CORRIGIDO AQUI: a versão original fazia `desfazer(marca)`, o que apagava o turno
+  inteiro e perdia o contexto (um "fecha isso" depois não teria a que se referir).
+  Agora `cerebro.fechar_turno(resultados, texto)` registra tool_result + a fala:
+  histórico válido para a API (todo tool_use com seu tool_result) E contexto preservado.
+- FALA EM FLUXO (`jarvis/narrador.py`): a resposta do modelo chega em pedaços e o
+  Piper já fala a primeira frase enquanto a segunda está sendo escrita. Para de
+  entregar texto assim que uma ferramenta aparece no fluxo.
+- BIP de "ouvi você" (`fala.bip`, 70 ms) assim que o pedido é aceito — curto demais
+  para o DetectorEco confundir com fala.
+- AQUECIMENTO na partida (`agente.preparar_cerebro`): 1,7–4,4 s pagos antes de o
+  usuário falar, em vez de na primeira pergunta. Falha ao aquecer não derruba o app.
+- Instrução nova ao modelo: não anunciar ("vou verificar...") antes de chamar
+  ferramenta — evitava fala duplicada com o narrador.
+
+NÃO FEITO de propósito: encurtar a espera de fim de fala (0,7 s). O usuário pediu
+para não mexer porque fala com pausas e seria cortado no meio.
+
+MEDIÇÃO QUE FALTA: tempo de ponta a ponta falando no microfone (o medido aqui
+começa no texto já transcrito; some ~0,7 s de VAD + ~0,3–0,5 s de Whisper).
+Piper leva 12,5 s para carregar e 5 s na 1ª síntese — tudo na partida do app.
+
+- 115 testes passando (8 novos: narrador, corte de frases, bip).

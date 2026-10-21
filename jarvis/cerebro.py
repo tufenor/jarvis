@@ -25,6 +25,8 @@ do usuário, em português do Brasil.
 sem listas, sem markdown, sem emoji.
 - Para agir no mundo use as ferramentas. Nunca diga que fez algo sem ter chamado a \
 ferramenta, e nunca invente leituras de sensor, horários ou resultados.
+- Ao usar uma ferramenta, NÃO anuncie o que vai fazer ("vou verificar...");
+apenas chame a ferramenta. O sistema já avisa o usuário do que está acontecendo.
 - Se o pedido estiver ambíguo, pergunte em vez de adivinhar.
 - Se nenhuma ferramenta faz o que foi pedido, diga isso com franqueza.
 - Ações que mudam o estado da máquina (como suspender) passam por uma confirmação \
@@ -82,6 +84,10 @@ class _Base:
     def novo_dialogo(self):
         self.historico = []
 
+    async def aquecer(self):
+        """Abre a conexão e paga o custo de primeira chamada antes do usuário falar."""
+        return None
+
     def cheio(self):
         return len(self.historico) > LIMITE_MENSAGENS
 
@@ -115,26 +121,44 @@ class CerebroAnthropic(_Base):
         except anthropic.APIStatusError as exc:
             return False, f"API respondeu {exc.status_code}"
 
-    async def falar(self, texto):
-        self.historico.append({"role": "user", "content": texto})
-        return await self._chamar()
-
-    async def devolver(self, resultados):
-        self.historico.append({"role": "user", "content": [
+    def _tool_results(self, resultados):
+        return {"role": "user", "content": [
             {"type": "tool_result", "tool_use_id": r.chamada.id, "content": r.texto, "is_error": r.erro}
             for r in resultados
-        ]})
-        return await self._chamar()
+        ]}
 
-    async def _chamar(self):
-        resposta = await self.cliente.messages.create(
-            model=self.modelo,
-            max_tokens=2048,
-            system=INSTRUCOES,
-            tools=self.ferramentas,
-            output_config={"effort": self.esforco},
-            messages=self.historico,
+    async def falar(self, texto, ao_texto=None):
+        self.historico.append({"role": "user", "content": texto})
+        return await self._chamar(ao_texto)
+
+    async def devolver(self, resultados, ao_texto=None):
+        self.historico.append(self._tool_results(resultados))
+        return await self._chamar(ao_texto)
+
+    def fechar_turno(self, resultados, texto):
+        """Fecha o turno sem gastar uma segunda chamada à API.
+
+        Todo `tool_use` precisa do seu `tool_result`, senão a próxima chamada
+        é recusada. Em vez de descartar o turno (o que apagaria o contexto e
+        quebraria um "fecha isso" logo depois), registramos o resultado e o
+        que o JARVIS falou — o histórico fica completo e válido.
+        """
+        self.historico.append(self._tool_results(resultados))
+        self.historico.append({"role": "assistant", "content": texto})
+
+    async def aquecer(self):
+        # Abre TLS e aquece o caminho do modelo; o custo é de poucos tokens.
+        await self.cliente.messages.create(
+            model=self.modelo, max_tokens=1, system=INSTRUCOES, tools=self.ferramentas,
+            output_config={"effort": "low"},
+            messages=[{"role": "user", "content": "oi"}],
         )
+
+    async def _chamar(self, ao_texto=None):
+        if ao_texto is None:
+            resposta = await self.cliente.messages.create(**self._pedido())
+        else:
+            resposta = await self._chamar_em_fluxo(ao_texto)
         # O conteúdo volta inteiro (inclusive blocos de raciocínio), sem
         # extrair só o texto: a API exige o histórico exatamente como veio.
         self.historico.append({"role": "assistant", "content": resposta.content})
@@ -152,6 +176,31 @@ class CerebroAnthropic(_Base):
         if not passo.chamadas and not passo.texto:
             passo.problema = "resposta vazia"
         return passo
+
+    def _pedido(self):
+        return dict(
+            model=self.modelo,
+            max_tokens=2048,
+            system=INSTRUCOES,
+            tools=self.ferramentas,
+            output_config={"effort": self.esforco},
+            messages=self.historico,
+        )
+
+    async def _chamar_em_fluxo(self, ao_texto):
+        """Entrega o texto em pedaços para o JARVIS já começar a falar.
+
+        Para de entregar assim que uma ferramenta aparece: dali em diante o
+        texto pertence ao passo seguinte, não à resposta ao usuário.
+        """
+        async with self.cliente.messages.stream(**self._pedido()) as fluxo:
+            usou_ferramenta = False
+            async for evento in fluxo:
+                if evento.type == "input_json":
+                    usou_ferramenta = True
+                elif evento.type == "text" and not usou_ferramenta:
+                    ao_texto(evento.text)
+            return await fluxo.get_final_message()
 
 
 class CerebroOllama(_Base):
@@ -178,15 +227,22 @@ class CerebroOllama(_Base):
             return False, f"modelo {self.modelo} não baixado"
         return True, ""
 
-    async def falar(self, texto):
+    async def falar(self, texto, ao_texto=None):
         self.historico.append({"role": "user", "content": texto})
         return await self._chamar()
 
-    async def devolver(self, resultados):
+    async def devolver(self, resultados, ao_texto=None):
+        self._registrar_resultados(resultados)
+        return await self._chamar()
+
+    def _registrar_resultados(self, resultados):
         for r in resultados:
             self.historico.append({"role": "tool", "tool_name": r.chamada.nome,
                                    "content": ("ERRO: " if r.erro else "") + r.texto})
-        return await self._chamar()
+
+    def fechar_turno(self, resultados, texto):
+        self._registrar_resultados(resultados)
+        self.historico.append({"role": "assistant", "content": texto})
 
     async def _chamar(self):
         r = await self.cliente.post(self.url + "/api/chat", json={

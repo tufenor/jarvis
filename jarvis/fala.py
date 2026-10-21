@@ -43,6 +43,18 @@ def tratar(audio, sr, intensidade=1.0):
     return saida / pico * 0.9 if pico > 0 else saida
 
 
+def bip(sr=22050, duracao=0.07):
+    """Toque curto de "ouvi você", no lugar do silêncio enquanto o modelo pensa.
+
+    Dois harmônicos com queda rápida: audível, mas curto demais (70 ms) para
+    o DetectorEco confundir com alguém falando.
+    """
+    t = np.arange(int(sr * duracao)) / sr
+    envelope = np.exp(-t * 38)
+    onda = np.sin(2 * np.pi * 1320 * t) * 0.6 + np.sin(2 * np.pi * 1980 * t) * 0.25
+    return (onda * envelope * 0.25).astype(np.float32)
+
+
 class Fala:
     def __init__(self, voz="pt_BR-faber-medium", velocidade=1.08, efeito=1.0, usar_cuda=False):
         from piper import PiperVoice, SynthesisConfig
@@ -83,6 +95,14 @@ class Fala:
                 saida.write(bloco.reshape(-1, 1))
         if ao_nivel:
             ao_nivel(0.0)
+
+    def tocar_paralelo(self, audio):
+        """Toca um som curto sem mexer no parar_evento da fala principal."""
+        import sounddevice as sd
+        try:
+            sd.play(audio, self.sr, blocking=True)
+        except Exception:
+            pass  # placa de som ocupada: o bip é enfeite, nunca derruba o pedido
 
     def parar(self):
         self.parar_evento.set()

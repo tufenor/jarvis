@@ -191,3 +191,83 @@ async def _guardar(lista, texto):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+from jarvis.fala import bip
+from jarvis.narrador import Narrador, cortar_frases
+
+
+class CortarFrasesTests(unittest.TestCase):
+    def test_entrega_frase_completa_e_guarda_o_resto(self):
+        prontas, resto = cortar_frases("Bom dia, senhor. Os sistemas estão no ar. Ainda fal")
+        self.assertEqual(prontas, ["Bom dia, senhor.", "Os sistemas estão no ar."])
+        self.assertEqual(resto, "Ainda fal")
+
+    def test_nao_corta_numero_com_ponto(self):
+        prontas, resto = cortar_frases("A média foi de 28.5 graus hoje")
+        self.assertEqual(prontas, [])
+        self.assertEqual(resto, "A média foi de 28.5 graus hoje")
+
+    def test_frase_curta_sai_junto_com_a_proxima_para_nao_soar_picada(self):
+        prontas, _ = cortar_frases("Ok. Abri o navegador para o senhor. Mais texto vindo")
+        self.assertEqual(prontas, ["Ok. Abri o navegador para o senhor."])
+
+    def test_ultima_frase_espera_porque_pode_vir_mais_texto(self):
+        prontas, resto = cortar_frases("Uma frase completa aqui. ")
+        self.assertEqual(prontas, [])
+        self.assertEqual(resto.strip(), "Uma frase completa aqui.")
+
+    def test_forcar_entrega_o_que_sobrou_sem_pontuacao(self):
+        prontas, resto = cortar_frases("Isso ainda não terminou", forcar=True)
+        self.assertEqual((prontas, resto), (["Isso ainda não terminou"], ""))
+
+
+class VozFalsa:
+    sr = 22050
+
+    def sintetizar(self, texto):
+        return texto
+
+
+class NarradorTests(unittest.TestCase):
+    def montar(self):
+        tocados = []
+
+        async def tocar(audio):
+            tocados.append(audio)
+        return Narrador(VozFalsa(), tocar), tocados
+
+    def test_fala_a_primeira_frase_antes_de_o_texto_terminar(self):
+        narrador, tocados = self.montar()
+
+        async def tudo():
+            narrador.comecar()
+            narrador.engolir("Primeira frase pronta. Segunda ain")
+            await asyncio.sleep(0.05)
+            parcial = list(tocados)
+            narrador.engolir("da chegando aqui.")
+            falado = await narrador.terminar()
+            return parcial, falado
+        parcial, falado = asyncio.run(tudo())
+        self.assertEqual(parcial, ["Primeira frase pronta."])
+        self.assertEqual(tocados, ["Primeira frase pronta.", "Segunda ainda chegando aqui."])
+        self.assertEqual(falado, "Primeira frase pronta. Segunda ainda chegando aqui.")
+
+    def test_interromper_descarta_o_que_faltava_falar(self):
+        narrador, tocados = self.montar()
+
+        async def tudo():
+            narrador.comecar()
+            narrador.engolir("Uma frase inteira aqui. Outra frase inteira aqui.")
+            await asyncio.sleep(0.05)
+            narrador.cancelar()
+            await narrador.terminar()
+        asyncio.run(tudo())
+        self.assertLess(len(tocados), 2, "o resto da fala tinha que ser jogado fora")
+
+
+class BipTests(unittest.TestCase):
+    def test_bip_e_curto_demais_para_virar_interrupcao(self):
+        som = bip(22050)
+        self.assertLess(len(som) / 22050, 0.1, "o bip não pode parecer fala")
+        self.assertLessEqual(float(np.abs(som).max()), 1.0)

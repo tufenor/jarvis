@@ -44,6 +44,7 @@ class CerebroFalso:
         self.passos = list(passos)
         self.historico = []
         self.devolvidos = []
+        self.em_fluxo = None
 
     async def disponivel(self):
         return True, ""
@@ -60,14 +61,21 @@ class CerebroFalso:
     def cheio(self):
         return False
 
-    async def falar(self, texto):
+    async def falar(self, texto, ao_texto=None):
         self.historico.append(("user", texto))
+        self.em_fluxo = ao_texto
         return self._proximo()
 
-    async def devolver(self, resultados):
+    async def devolver(self, resultados, ao_texto=None):
         self.devolvidos.append(resultados)
         self.historico.append(("resultados", resultados))
+        self.em_fluxo = ao_texto
         return self._proximo()
+
+    def fechar_turno(self, resultados, texto):
+        # Não entra em `devolvidos`: fechar o turno NÃO é uma segunda consulta.
+        self.historico.append(("resultados", resultados))
+        self.historico.append(("assistant", texto))
 
     def _proximo(self):
         p = self.passos.pop(0)
@@ -149,8 +157,11 @@ class AgenteTests(unittest.TestCase):
         agente, cerebro, painel, *_ = montar([chamada("abrir_site", endereco="youtube.com")])
         rodar(agente, "abre o YouTube")
         self.assertEqual(painel.agente["ultima_resposta"], "Abri https://youtube.com no navegador.")
-        self.assertEqual(cerebro.devolvidos, [])
-        self.assertEqual(cerebro.historico, [], "o tool_use concluído localmente não pode ficar pendente")
+        self.assertEqual(cerebro.devolvidos, [], "não pode haver segunda consulta à API")
+        # O turno fica COMPLETO no histórico (pergunta, tool_use, resultado e fala):
+        # válido para a API e com o contexto preservado para um "fecha isso" depois.
+        papeis = [h[0] for h in cerebro.historico]
+        self.assertEqual(papeis, ["user", "assistant", "resultados", "assistant"])
 
     def test_ferramenta_sem_frase_pronta_devolve_resultado_ao_cerebro(self):
         agente, cerebro, painel, *_ = montar([
@@ -187,8 +198,10 @@ class AgenteTests(unittest.TestCase):
         rodar(agente, "sim, pode")
         self.assertEqual(executadas, ["suspender_pc"])
         self.assertEqual(painel.agente["ultima_resposta"], "Suspendendo o computador.")
-        self.assertEqual(cerebro.devolvidos, [])
-        self.assertEqual(cerebro.historico, [])
+        self.assertEqual(cerebro.devolvidos, [], "confirmado não gasta segunda consulta")
+        # Turno completo: pedido, tool_use, resultado e a fala.
+        self.assertEqual([h[0] for h in cerebro.historico],
+                         ["user", "assistant", "resultados", "assistant"])
 
     def test_qualquer_coisa_diferente_de_sim_cancela_a_acao_perigosa(self):
         agente, cerebro, painel, *_, executadas = montar(
@@ -312,8 +325,19 @@ class CerebroAnthropicTests(unittest.TestCase):
         asyncio.run(executar())
 
         self.assertEqual(len(chamadas), 1, "não deve haver consulta final para parafrasear")
-        self.assertEqual(c.historico, [], "não deixe um tool_use sem tool_result no histórico")
         self.assertEqual(painel.agente["ultima_resposta"], "Abri https://youtube.com no navegador.")
+        # O histórico tem que continuar aceitável pela API: todo tool_use com o
+        # seu tool_result. E o pedido tem que sobreviver, para um "fecha isso".
+        usos, resultados = set(), set()
+        for m in c.historico:
+            for bloco in m["content"] if isinstance(m["content"], list) else []:
+                tipo = getattr(bloco, "type", None) or (bloco.get("type") if isinstance(bloco, dict) else None)
+                if tipo == "tool_use":
+                    usos.add(bloco.id)
+                elif tipo == "tool_result":
+                    resultados.add(bloco["tool_use_id"])
+        self.assertEqual(usos, resultados, "todo tool_use precisa do seu tool_result")
+        self.assertIn("abre o YouTube", [m["content"] for m in c.historico if isinstance(m["content"], str)])
 
     def test_recusa_vira_problema(self):
         c, _ = self.cerebro(SimpleNamespace(stop_reason="refusal", content=[]))

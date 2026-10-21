@@ -92,7 +92,7 @@ def criar_app(config, placa=None, iniciar_vigias=True, cerebro=None, abrir=None,
         painel.registrar("sistema", f"JARVIS iniciado — cérebro: {painel.cerebro['nome']}")
         if iniciar_vigias:
             if isinstance(agente, Agente):
-                tarefas.append(asyncio.create_task(agente.verificar_cerebro()))
+                tarefas.append(asyncio.create_task(agente.preparar_cerebro()))
                 agente.ligar_voz(asyncio.get_running_loop())
                 if janela:
                     tarefas.append(asyncio.create_task(
