@@ -105,7 +105,7 @@ def eh_confirmacao(texto):
 
 class Agente(AgenteSimulado):
     def __init__(self, painel, cerebro, ferramentas, voz=None, ouvinte=None, janela=None,
-                 conversa_s=CONVERSA_ABERTA_S, skills=None):
+                 conversa_s=CONVERSA_ABERTA_S, skills=None, exigir_voz_conhecida=False):
         super().__init__(painel)
         self.cerebro = cerebro
         self.ferramentas = ferramentas
@@ -115,6 +115,8 @@ class Agente(AgenteSimulado):
         self.skills = skills
         self.locutores = getattr(ouvinte, "locutores", None)
         self.conversa_s = conversa_s
+        # Com vozes cadastradas, conversa entre pessoas (e TV) deixa de virar pedido.
+        self.exigir_voz_conhecida = exigir_voz_conhecida
         self.pendente = None
         self.ultimo_pedido = 0.0
         # Conversa aberta: depois do primeiro "Jarvis", o microfone segue valendo
@@ -197,6 +199,9 @@ class Agente(AgenteSimulado):
             dono = (self.conversa or {}).get("dono")
             if dono and falante and falante != dono and not self.cadastro:
                 return  # outra pessoa conhecida falando: a conversa é de quem chamou
+            if (self.exigir_voz_conhecida and not self.cadastro
+                    and self.locutores and self.locutores.nomes() and falante is None):
+                return  # voz que não conheço sem dizer o nome: TV, visita, conversa alheia
             pedido = texto.strip()
         self.ultima_atividade = time.monotonic()
         self.falante_atual = falante

@@ -91,6 +91,11 @@ def main():
         # Sem o modelo de voz o JARVIS funciona, só não reconhece pessoas nem é interrompido.
         import logging
         logging.warning("reconhecimento de voz desligado: %s", exc)
+    if config.get("ambiente", {}).get("ignorar_audio_do_pc", True):
+        from .ambiente import AudioDoPC, FiltroDeOrigem
+        audio_do_pc = AudioDoPC()
+        audio_do_pc.iniciar()
+        ouvinte.filtro_origem = FiltroDeOrigem(audio_do_pc)
     janela = Janela(config.get("janela", {}))
 
     app = criar_app(config, voz=voz, ouvinte=ouvinte, janela=janela)

@@ -271,3 +271,113 @@ class BipTests(unittest.TestCase):
         som = bip(22050)
         self.assertLess(len(som) / 22050, 0.1, "o bip não pode parecer fala")
         self.assertLessEqual(float(np.abs(som).max()), 1.0)
+
+
+from jarvis.ambiente import FiltroDeOrigem, alinhar, correlacao_maxima, envelope
+
+
+class PCFalso:
+    """Loopback de mentira: devolve o áudio que eu mandar, no tempo que pedir."""
+    ligado = True
+
+    def __init__(self, audio):
+        self.audio = audio
+
+    def trecho(self, inicio_s, duracao_s):
+        return self.audio
+
+
+def fala_sintetica(segundos, semente=1, sr=16000, silabas_por_s=4.5):
+    """Ruído com envelope de fala: sobe e desce como sílabas.
+
+    `silabas_por_s` importa: o filtro compara o RITMO, não o timbre. Duas
+    falas com exatamente o mesmo ritmo pareceriam a mesma fonte — por isso
+    cada voz do teste usa um ritmo diferente, como na vida real.
+    """
+    rng = np.random.default_rng(semente)
+    t = np.arange(int(segundos * sr)) / sr
+    silabas = (np.sin(2 * np.pi * silabas_por_s * t) * 0.5 + 0.5) ** 2
+    return (rng.standard_normal(len(t)) * silabas * 0.1).astype(np.float32)
+
+
+class EnvelopeTests(unittest.TestCase):
+    def test_envelope_em_decibeis_acompanha_o_volume(self):
+        alto = envelope(np.full(16000, 0.5, dtype=np.float32))
+        baixo = envelope(np.full(16000, 0.05, dtype=np.float32))
+        self.assertGreater(float(alto.mean()), float(baixo.mean()) + 15)
+
+    def test_correlacao_acha_o_atraso(self):
+        a = np.array([0, 0, 0, 5, 9, 4, 0, 0, 0, 0], dtype=np.float32)
+        b = np.roll(a, -2)
+        _, atraso = correlacao_maxima(a, b, 4)
+        self.assertEqual(atraso, 2)
+
+    def test_alinhar_deixa_os_dois_do_mesmo_tamanho(self):
+        a, b = alinhar(np.arange(10.0), np.arange(8.0), 3)
+        self.assertEqual(len(a), len(b))
+
+
+class FiltroDeOrigemTests(unittest.TestCase):
+    """O risco real é o INVERSO: ignorar o usuário. Por isso o filtro erra para
+    o lado de deixar passar."""
+
+    def test_o_que_o_pc_tocou_e_reconhecido(self):
+        som = fala_sintetica(3.0)
+        filtro = FiltroDeOrigem(PCFalso(som))
+        self.assertTrue(filtro.veio_do_pc(som * 0.3, 0.0))
+
+    def test_pessoa_falando_por_cima_nao_e_ignorada(self):
+        filme = fala_sintetica(3.0, semente=1)
+        pessoa = fala_sintetica(1.2, semente=99, silabas_por_s=6.5) * 3
+        misturado = (filme * 0.3).copy()
+        misturado[:len(pessoa)] += pessoa
+        filtro = FiltroDeOrigem(PCFalso(filme))
+        self.assertFalse(filtro.veio_do_pc(misturado, 0.0))
+
+    def test_pc_em_silencio_nunca_explica_nada(self):
+        filtro = FiltroDeOrigem(PCFalso(np.zeros(16000 * 3, dtype=np.float32)))
+        self.assertFalse(filtro.veio_do_pc(fala_sintetica(2.0), 0.0))
+        self.assertFalse(filtro.ultimo["pc_tocando"])
+
+    def test_sem_loopback_o_filtro_nao_atrapalha(self):
+        self.assertFalse(FiltroDeOrigem(None).veio_do_pc(fala_sintetica(2.0), 0.0))
+
+    def test_som_sem_relacao_com_o_pc_passa(self):
+        filtro = FiltroDeOrigem(PCFalso(fala_sintetica(3.0, semente=1, silabas_por_s=3.0)))
+        self.assertFalse(filtro.veio_do_pc(fala_sintetica(3.0, semente=7, silabas_por_s=7.0), 0.0))
+
+    def test_limite_conhecido_ritmo_igual_parece_a_mesma_fonte(self):
+        """Documenta onde o filtro erra: mesmo ritmo, fontes diferentes.
+
+        Não acontece com fala humana de verdade (ninguém fala no compasso exato
+        de um filme), mas se um dia aparecer falso positivo, é por aqui.
+        """
+        filtro = FiltroDeOrigem(PCFalso(fala_sintetica(3.0, semente=1)))
+        outro = fala_sintetica(3.0, semente=7)   # mesmo ritmo, ruído diferente
+        self.assertTrue(filtro.veio_do_pc(outro, 0.0))
+
+
+class VozConhecidaTests(unittest.TestCase):
+    def preparar(self, exigir):
+        agente, cerebro, painel, *_ = montar([Passo(texto="ok"), Passo(texto="ok de novo")])
+        agente.exigir_voz_conhecida = exigir
+        agente.locutores = type("L", (), {"nomes": lambda s: ["Gabriel"]})()
+        return agente, cerebro
+
+    def ouvir(self, agente, *eventos):
+        async def tudo():
+            for texto, falante in eventos:
+                await agente.ao_ouvir(texto, None, falante)
+                if agente.tarefa:
+                    await agente.tarefa
+        asyncio.run(tudo())
+
+    def test_voz_desconhecida_na_conversa_aberta_e_ignorada(self):
+        agente, cerebro = self.preparar(True)
+        self.ouvir(agente, ("Jarvis, oi", "Gabriel"), ("alguém na TV falando", None))
+        self.assertEqual(len([h for h in cerebro.historico if h[0] == "user"]), 1)
+
+    def test_desligado_o_comportamento_antigo_continua(self):
+        agente, cerebro = self.preparar(False)
+        self.ouvir(agente, ("Jarvis, oi", "Gabriel"), ("continuando a conversa", None))
+        self.assertEqual(len([h for h in cerebro.historico if h[0] == "user"]), 2)

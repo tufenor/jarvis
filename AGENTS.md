@@ -18,7 +18,7 @@ conforme o estado.
 ```bat
 INICIAR_JARVIS.bat                 :: aplicativo completo (janela + microfone + voz)
 .venv\Scripts\python.exe -m jarvis --servidor   :: só o painel em http://localhost:8080
-.venv\Scripts\python.exe -m unittest discover -s tests   :: testes (101, todos verdes)
+.venv\Scripts\python.exe -m unittest discover -s tests   :: testes (153, todos verdes)
 ```
 
 - Python 3.12 em `C:\JARVIS\.venv`. Dependências em `jarvis/requirements.txt`.
@@ -39,6 +39,7 @@ INICIAR_JARVIS.bat                 :: aplicativo completo (janela + microfone + 
 | `cerebro.py` | `CerebroAnthropic` e `CerebroOllama` atrás da mesma interface (`falar`, `devolver`, `marcar`, `desfazer`) |
 | `ferramentas.py` | Ferramentas permitidas (lista fechada) + validação de argumentos |
 | `ouvinte.py` | Microfone sempre aberto: Silero VAD → faster-whisper (GPU) → só reage se ouvir "Jarvis"; `DetectorEco` decide quando alguém interrompe a fala do JARVIS |
+| `ambiente.py` | Captura o som que SAI do PC (loopback) e descarta o que o microfone ouviu dele |
 | `locutores.py` | Quem está falando (impressão de voz, sherpa-onnx); cadastro em `dados/vozes.json` |
 | `fala.py` | Voz: Piper pt-BR + tratamento leve "de IA" |
 | `janela.py` | Janela sem moldura; troca de monitor |
@@ -107,6 +108,12 @@ com o Windows via `agente/`), `firmware/micropython/` (código da ESP32),
 - Escrever regex por heredoc/script: cuidado com `\b` virando caractere de
   backspace (aconteceu em `agente.py`).
 
+- **Loopback:** `sounddevice` 0.5.6 NÃO faz loopback no Windows; use `soundcard`.
+  Nunca use `sd.play()` junto com `sd.rec()` — brigam pelo estado global e a gravação
+  sai corrompida (pico 2000 em vez de 0,2). Use OutputStream/InputStream.
+- **Comparar áudios:** compare o ENVELOPE em dB, não a forma de onda, e ache o atraso
+  por correlação. E não basta correlação alta: meça quanto do microfone é EXPLICADO
+  pela fonte, senão uma pessoa falando por cima passa como se fosse a fonte.
 - **Interrupção:** impressão de voz NÃO distingue o eco do JARVIS de outra pessoa
   (medido: 0,71–0,81 vs 0,59–0,81). Use energia vs. referência (`DetectorEco`).
   Teste com eco gravado de verdade, nunca só com síntese digital.

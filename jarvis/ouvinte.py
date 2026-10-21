@@ -150,13 +150,15 @@ class Ouvinte:
         # ser interrompido); o eco da própria voz é filtrado pelo DetectorEco.
         self.falando = threading.Event()
         self.locutores = None
+        self.filtro_origem = None   # ignora o que vem do próprio PC (filme, vídeo)
         self.ao_interromper = None
         self.eco = DetectorEco()
         self.parar = threading.Event()
         self.erro = None
         # Diagnóstico (só em memória; nada do que é ouvido vai para disco).
         self.estado = {"microfone": "parado", "whisper": "parado", "trechos": 0,
-                       "transcricoes": 0, "ultimo_texto": "", "ultimo_tempo_s": None}
+                       "transcricoes": 0, "ultimo_texto": "", "ultimo_tempo_s": None,
+                       "descartados_do_pc": 0}
 
     # ---- controle ----------------------------------------------------------
 
@@ -203,8 +205,18 @@ class Ouvinte:
             self.erro = f"{type(exc).__name__}: {exc}"
             self.estado["microfone"] = "erro: " + self.erro
 
+    def _do_proprio_pc(self, audio, inicio):
+        if not self.filtro_origem:
+            return False
+        try:
+            return self.filtro_origem.veio_do_pc(audio, inicio)
+        except Exception:
+            # Na dúvida, deixa passar: perder um pedido é pior que gastar uma transcrição.
+            return False
+
     def _segmentar(self, vad):
         pre = []
+        inicio_trecho = time.monotonic()
         trecho = None
         silencio = 0
         n_pre = int(PRE_ROLL_S * SR / BLOCO)
@@ -240,16 +252,23 @@ class Ouvinte:
                 pre = pre[-n_pre:]
                 if p >= LIMIAR_INICIO:
                     trecho, silencio = list(pre), 0
+                    # Hora em que a fala começou, descontando o pré-roll já guardado.
+                    inicio_trecho = time.monotonic() - len(pre) * BLOCO / SR
             else:
                 trecho.append(bloco)
                 silencio = silencio + 1 if p < LIMIAR_SILENCIO else 0
                 if silencio >= n_fim or len(trecho) >= n_max:
                     if len(trecho) - silencio > 6:  # ignora estalos de menos de ~0,2 s
-                        try:
-                            self.trechos.put_nowait(np.concatenate(trecho))
-                            self.estado["trechos"] += 1
-                        except queue.Full:
-                            pass
+                        audio = np.concatenate(trecho)
+                        if self._do_proprio_pc(audio, inicio_trecho):
+                            # Filme, série, vídeo: nem transcreve, nem gasta API.
+                            self.estado["descartados_do_pc"] += 1
+                        else:
+                            try:
+                                self.trechos.put_nowait(audio)
+                                self.estado["trechos"] += 1
+                            except queue.Full:
+                                pass
                     trecho, pre = None, []
 
     # ---- transcrição ------------------------------------------------------------

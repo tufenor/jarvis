@@ -10,3 +10,10 @@ pywebview
 scipy
 nvidia-cublas-cu12
 nvidia-cudnn-cu12>=9,<10
+soundcard
+google-auth-oauthlib
+google-api-python-client
+pyautogui
+pycaw
+send2trash
+yt-dlp

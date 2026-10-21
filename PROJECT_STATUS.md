@@ -404,3 +404,45 @@ executar qualquer comando") passa a ter essa exceção única e vigiada.
 - Ferramentas agora: 36 no total, 19 com strict (limite da API é 20). Quando passar
   disso, migrar para tool search (`defer_loading`) — já anotado no AGENTS.md.
 - 142 testes passando (7 novos).
+
+## Ignorar filme, vídeo e som do próprio PC (21/10/2026)
+
+PEDIDO: "identificar se é um filme passando e não eu falando; perceber quando é
+um diálogo entre pessoas e não algo pra ele".
+
+### Filme/vídeo/música do PC — RESOLVIDO, com medição
+`jarvis/ambiente.py`. O JARVIS captura o que SAI pelos alto-falantes (loopback, via
+`soundcard` — o `sounddevice` 0.5.6 não faz loopback) e compara com o que o microfone
+ouve. Não depende de idioma, de quantas vozes nem de conteúdo: compara com o próprio áudio.
+- Compara o ENVELOPE (energia em dB por bloco de 32 ms), não a forma de onda: o
+  alto-falante colore, o quarto ecoa e o Bluetooth atrasa, mas o ritmo sobrevive.
+  O atraso é achado por correlação cruzada (serve para fone, caixa ou Echo Dot).
+- NÃO basta "os dois parecem": uma pessoa falando POR CIMA também pareceria. Mede-se
+  quanto do que o microfone ouviu é EXPLICADO pelo áudio do PC (mesma lógica do
+  `DetectorEco`). Blocos em que o microfone ouviu muito mais que o esperado = outra fonte.
+- MEDIDO no quarto, por fala (áudio indo para um Echo Dot por Bluetooth):
+  | caso | correlação | explicado | decisão |
+  |---|---|---|---|
+  | só o filme (3 falas) | 0,85–0,92 | 86–95% | ignorado ✓ |
+  | filme + pessoa 0,5x–2x | 0,40–0,69 | 66–78% | passou ✓ |
+  | PC em silêncio, só a pessoa | — | — | passou ✓ |
+  Limiares: correlação ≥ 0,72 E explicado ≥ 85%. As DUAS portas precisam passar,
+  porque o erro grave aqui é o inverso (ignorar o usuário).
+- TESTADO NO APP RODANDO: 18,8 s de diálogo de filme pelo alto-falante → **3 trechos
+  descartados, 0 transcritos**. Contra-teste: a mesma voz tocada por OUTRO alto-falante
+  (fora do loopback, simulando pessoa de verdade) → **passou e foi transcrita certo**.
+- Descartado ANTES do Whisper: não gasta GPU nem API.
+- LIMITE CONHECIDO (tem teste): o filtro compara ritmo. Duas falas com ritmo idêntico
+  pareceriam a mesma fonte. Não acontece com fala humana real.
+- Desliga em `config.json → ambiente.ignorar_audio_do_pc`.
+
+### Diálogo entre pessoas — PARCIAL, e é honesto dizer onde falha
+- `conversa.exigir_voz_conhecida` (padrão false): com vozes cadastradas, durante a
+  conversa aberta só voz CONHECIDA continua valendo. Corta TV, visita e conversa alheia.
+- Já existia: dentro da conversa, só quem chamou continua; outra pessoa conhecida é ignorada.
+- O QUE NÃO RESOLVE: você falando com outra pessoa, na sua própria voz, dentro dos 12 s.
+  Não há sinal acústico para isso — só entender o conteúdo, o que custa uma chamada à API
+  por frase. Mitigação atual: a janela caiu para 12 s e "obrigado/tchau" encerra.
+- NÃO TESTADO com duas pessoas reais (precisa de vozes cadastradas).
+
+- 153 testes passando (11 novos).
