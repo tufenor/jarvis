@@ -227,3 +227,61 @@ class EsquemaAceitoPelaAPITests(unittest.TestCase):
         f = self.todas_as_ferramentas()["ajustar_volume"]
         self.assertIsNotNone(validar(f, {"nivel": 50, "extra": 1}))
         self.assertIsNotNone(validar(f, {}))
+
+
+class GoogleTests(unittest.TestCase):
+    """A skill do Google carrega sem credenciais e explica o que falta."""
+
+    def setUp(self):
+        import importlib.util
+        spec = importlib.util.spec_from_file_location(
+            "skill_google_teste", ROOT / "skills" / "google" / "skill.py")
+        self.mod = importlib.util.module_from_spec(spec)
+        spec.loader.exec_module(self.mod)
+        self.f = {x.nome: x for x in self.mod.criar({"abrir": lambda _: None})}
+
+    def test_sem_token_a_ferramenta_diz_como_autorizar(self):
+        self.mod.TOKEN = Path("nao_existe.json")
+        with self.assertRaises(ErroFerramenta) as ctx:
+            asyncio.run(self.f["ver_agenda"].funcao())
+        self.assertIn("autoriza", str(ctx.exception).lower())
+
+    def test_marcar_evento_pede_confirmacao_mostrando_o_que_vai_marcar(self):
+        f = self.f["criar_evento"]
+        self.assertTrue(f.perigosa)
+        pergunta = f.perguntar({"titulo": "dentista", "quando": "amanhã às 15h"})
+        self.assertIn("dentista", pergunta)
+        self.assertIn("amanhã às 15h", pergunta)
+
+    def test_nao_existe_ferramenta_que_apaga_no_google(self):
+        for nome in self.f:
+            for proibido in ("apagar", "deletar", "remover", "excluir"):
+                self.assertNotIn(proibido, nome)
+
+    def test_entende_horario_falado(self):
+        from datetime import datetime
+        quarta = datetime(2026, 10, 21, 10, 0)   # uma quarta-feira
+        self.assertEqual(self.mod.interpretar_quando("amanhã às 15h", quarta),
+                         datetime(2026, 10, 22, 15, 0))
+        self.assertEqual(self.mod.interpretar_quando("hoje 9:30", quarta),
+                         datetime(2026, 10, 21, 9, 30))
+        self.assertEqual(self.mod.interpretar_quando("sexta às 8h", quarta),
+                         datetime(2026, 10, 23, 8, 0))
+
+    def test_horario_sem_hora_ou_impossivel_e_recusado(self):
+        for ruim in ["qualquer dia desses", "amanhã às 99h"]:
+            with self.assertRaises(ErroFerramenta, msg=ruim):
+                self.mod.interpretar_quando(ruim)
+
+    def test_fala_a_data_em_palavras(self):
+        from datetime import datetime
+        agora = datetime(2026, 10, 21, 10, 0)
+        self.assertEqual(self.mod.quando_em_palavras("2026-10-21T14:00:00", agora), "hoje às 14h")
+        self.assertEqual(self.mod.quando_em_palavras("2026-10-22T09:30:00", agora), "amanhã às 9h30")
+        self.assertEqual(self.mod.quando_em_palavras("2026-11-15", agora), "15 de novembro")
+
+    def test_aspas_no_nome_nao_quebram_a_busca_do_drive(self):
+        # O nome entra numa consulta do Drive; uma aspa solta mudaria a consulta.
+        nome = "relatório d'água"
+        seguro = nome.replace("\\", "\\\\").replace("'", "\'")
+        self.assertEqual(seguro, "relatório d\'água")

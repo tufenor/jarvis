@@ -383,3 +383,24 @@ executar qualquer comando") passa a ter essa exceção única e vigiada.
 - OBSERVADO: com o microfone aberto, conversa do quarto entra na "conversa aberta"
   de 30 s e vira pedido ao cérebro (gasta API e gera resposta fora de contexto).
   O usuário pediu conversa contínua; se incomodar, encurtar `conversa.aberta_s`.
+
+## Google Agenda e Drive + conversa mais curta (21/10/2026)
+
+- Conversa aberta caiu de 30 s para **12 s** (`config.json → conversa.aberta_s`), a
+  pedido do usuário: com 30 s, conversa do quarto entrava e virava pedido ao cérebro.
+- `skills/google`: ver agenda, criar evento (pede confirmação mostrando o que vai
+  marcar), procurar no Drive e abrir do Drive. Escopos pedidos: `calendar.events` e
+  `drive.readonly` — o JARVIS NÃO apaga evento nem mexe em arquivo do Drive, de
+  propósito. "Jarvis, autoriza o Google" abre o navegador para o usuário aprovar.
+- Credenciais em `dados/google_credenciais.json` e token em `dados/google_token.json`,
+  ambos fora do git. Nenhum segredo no código. Passo a passo em `docs/GOOGLE.md`.
+- PENDENTE DO USUÁRIO: criar o projeto no Google Cloud e baixar o JSON (eu não posso
+  — envolve entrar na conta dele). Até lá a skill carrega e as ferramentas explicam
+  o que falta, sem quebrar nada.
+- NÃO TESTADO com a conta real: tudo que depende de credencial (ver agenda, criar
+  evento, Drive). Testado: carregamento da skill, recusa clara sem token, pergunta de
+  confirmação, leitura de horário falado ("amanhã às 15h", "sexta às 8h") e a data
+  em palavras ("amanhã às 9h30").
+- Ferramentas agora: 36 no total, 19 com strict (limite da API é 20). Quando passar
+  disso, migrar para tool search (`defer_loading`) — já anotado no AGENTS.md.
+- 142 testes passando (7 novos).
