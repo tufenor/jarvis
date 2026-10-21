@@ -1,0 +1,17 @@
+{
+  "host": "0.0.0.0",
+  "porta": 8080,
+  "placa": {
+    "url": "http://192.168.0.7",
+    "intervalo_s": 3,
+    "timeout_s": 2.5
+  },
+  "agente_energia": {
+    "url": "http://192.168.0.6:8765",
+    "intervalo_s": 10
+  },
+  "cerebro": {
+    "tipo": "simulado",
+    "modelo": "claude-haiku-5-5"
+  }
+}

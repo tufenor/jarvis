@@ -261,3 +261,11 @@ Observacao de 90 s pela rede, 18 leituras a cada 5 s, com o usuario orientado a 
   - `jarvis.py` - o laco principal, com `--texto` para testar cerebro e acoes sem microfone.
 - RESSALVA HONESTA: um modelo local de 7B escolhe ferramenta com bem menos precisao que um modelo de ponta. Para a qualidade que o usuario imagina ("como um agente"), o cerebro deveria ser um modelo de ponta por API. O Ollama foi escolhido por ser gratuito, privado e por ja haver `.ollama` na maquina. Trocar o cerebro e mexer so em `cerebro.py`.
 - PENDENTE: rodar `jarvis\INSTALAR.bat`, ter o Ollama no ar com um modelo (`ollama pull qwen2.5:7b`), e testar primeiro pelo `JARVIS_MODO_TEXTO.bat`.
+
+## Recomeço e etapa 1 — centro de comando (21/10/2026)
+
+- Limpeza: esboço antigo (`jarvis\`, `voice\`, `ui\`), rascunhos e saídas de teste foram para `_lixeira\` (apagar de vez quando a etapa 1 for aprovada). Repositório git criado; briefing completo em `docs/BRIEFING.md`.
+- GPU: GTX 1060 Max-Q 6 GB. Cérebro padrão: API com Claude Haiku 5.5; GPU reservada ao faster-whisper. Chave em `.env` (fora do git).
+- Etapa 1 entregue: `python -m jarvis` (ou `INICIAR_JARVIS.bat`) sobe FastAPI em http://localhost:8080 (e na rede, para o celular). Interface por WebSocket, núcleo em canvas com uma forma por estado, agente SIMULADO. Ações de luz chamam a ESP32 de verdade.
+- 55 testes passando (12 novos em `tests/test_servidor.py`).
+- PROBLEMA ABERTO: a ESP32 responde ping em 192.168.0.7, mas a porta 80 não aceita conexão (servidor HTTP da placa travado). O painel mostra "placa offline". Precisa de reset físico da placa (tirar e pôr a energia).
