@@ -40,6 +40,8 @@ class Ferramenta:
     obrigatorios: list = field(default_factory=list)
     perigosa: bool = False
     pergunta_confirmacao: str = ""
+    # Permite ao agente falar o retorno sem pedir ao modelo uma paráfrase.
+    resposta_pronta: bool = False
 
     def esquema(self):
         return {
@@ -172,32 +174,34 @@ def criar_ferramentas(config, placa, abrir=_abrir_padrao, agora=datetime.now, ja
         return "Suspendendo o computador."
 
     lista = [
-        Ferramenta("hora_e_data", "Diz a hora e a data atuais.", hora_e_data),
+        Ferramenta("hora_e_data", "Diz a hora e a data atuais.", hora_e_data, resposta_pronta=True),
         Ferramenta(
             "abrir_programa", "Abre um programa instalado no PC, escolhido da lista permitida.",
             abrir_programa,
             {"programa": {"type": "string", "enum": sorted(programas),
                           "description": "Nome do programa, exatamente como na lista."}},
-            ["programa"]),
+            ["programa"], resposta_pronta=True),
         Ferramenta(
             "abrir_site", "Abre um site no navegador.", abrir_site,
             {"endereco": {"type": "string", "description": "Endereço do site, ex.: youtube.com"}},
-            ["endereco"]),
+            ["endereco"], resposta_pronta=True),
         Ferramenta(
             "pesquisar_na_web", "Abre uma pesquisa no Google com o termo pedido.", pesquisar_na_web,
             {"termo": {"type": "string", "description": "O que pesquisar."}},
-            ["termo"]),
+            ["termo"], resposta_pronta=True),
         Ferramenta("ler_sensores",
                    "Lê temperatura, umidade, movimento e o estado da luz na placa ESP32 do quarto.",
-                   ler_sensores),
+                   ler_sensores, resposta_pronta=True),
         Ferramenta(
             "controlar_luz", "Liga, desliga ou põe no automático a luz ligada à placa ESP32.",
             controlar_luz,
             {"modo": {"type": "string", "enum": ["ligar", "desligar", "automatico"]}},
-            ["modo"]),
-        Ferramenta("acordar_pc", "Manda o sinal Wake-on-LAN para acordar o PC suspenso.", acordar_pc),
+            ["modo"], resposta_pronta=True),
+        Ferramenta("acordar_pc", "Manda o sinal Wake-on-LAN para acordar o PC suspenso.",
+                   acordar_pc, resposta_pronta=True),
         Ferramenta("suspender_pc", "Suspende (põe para dormir) este computador.", suspender_pc,
-                   perigosa=True, pergunta_confirmacao="Confirma suspender o computador agora?"),
+                   perigosa=True, pergunta_confirmacao="Confirma suspender o computador agora?",
+                   resposta_pronta=True),
     ]
     if janela is not None:
         async def mudar_tela(tela):
@@ -205,7 +209,8 @@ def criar_ferramentas(config, placa, abrir=_abrir_padrao, agora=datetime.now, ja
             return f"Janela na tela {numero}."
         lista.append(Ferramenta(
             "mudar_tela", "Move a janela do JARVIS para outro monitor (primeira, segunda ou a outra).",
-            mudar_tela, {"tela": {"type": "string", "enum": ["primeira", "segunda", "outra"]}}, ["tela"]))
+            mudar_tela, {"tela": {"type": "string", "enum": ["primeira", "segunda", "outra"]}},
+            ["tela"], resposta_pronta=True))
     fora = set()
     if not programas:
         fora.add("abrir_programa")

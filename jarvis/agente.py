@@ -11,7 +11,7 @@ import re
 import time
 import unicodedata
 
-from .cerebro import Resultado
+from .cerebro import Chamada, Resultado
 from .ferramentas import ErroFerramenta, validar
 from .simulador import AgenteSimulado
 
@@ -46,6 +46,25 @@ COMANDOS_TELA = [
     (re.compile(r"\bchega (pra|para) (la|o lado)\b|\bsai da frente\b|\b(muda|mude|troca|troque|passa|passe|vai|joga)\b.*\btela\b|\boutra tela\b"), "outra"),
 ]
 
+# Só frases curtas e sem ambiguidade entram aqui. Recursos que ainda não têm
+# ferramenta (como timer e volume) continuam no caminho normal do cérebro.
+COMANDOS_RAPIDOS = [
+    (re.compile(
+        r"(?:que horas sao(?: agora)?|que hora e(?: agora)?|"
+        r"qual (?:e )?a hora(?: agora)?|hora (?:atual|agora)|horario (?:atual|agora)|"
+        r"me (?:diga|diz|fala|fale) (?:que horas sao|a hora)|"
+        r"que dia (?:e )?hoje|qual (?:e )?a data(?: de hoje)?|data de hoje)"
+    ), "hora_e_data"),
+    (re.compile(
+        r"(?:(?:qual|como|quanto|quanta)(?: (?:e|esta|ta|anda))? (?:a )?"
+        r"(?:temperatura|umidade|movimento)(?: (?:do quarto|no quarto|aqui|agora|atual))?|"
+        r"(?:me )?(?:diz|diga|fala|fale|ve|veja|verifica|verificar|consulta|consultar|"
+        r"leia|ler|mostra|mostrar) (?:os )?(?:sensores?|(?:a )?(?:temperatura|umidade|movimento))|"
+        r"(?:temperatura|umidade|movimento)(?: (?:do quarto|no quarto|aqui|agora|atual))?|"
+        r"sensores?)"
+    ), "ler_sensores"),
+]
+
 
 def comando_de_tela(texto):
     limpo = sem_acento(texto.lower())
@@ -57,6 +76,16 @@ def comando_de_tela(texto):
 
 def sem_acento(texto):
     return "".join(c for c in unicodedata.normalize("NFD", texto) if unicodedata.category(c) != "Mn")
+
+
+def comando_rapido(texto):
+    """Reconhece apenas consultas curtas atendidas por ferramentas existentes."""
+    limpo = sem_acento(texto.lower()).strip()
+    limpo = re.sub(r"[\s?!.,;:]+$", "", limpo).strip()
+    for padrao, ferramenta in COMANDOS_RAPIDOS:
+        if padrao.fullmatch(limpo):
+            return ferramenta
+    return None
 
 
 def eh_confirmacao(texto):
@@ -298,10 +327,41 @@ class Agente(AgenteSimulado):
 
         qual = comando_de_tela(texto) if self.janela else None
         if qual:
+            inicio = time.monotonic()
             numero = await asyncio.to_thread(self.janela.mudar, qual)
             self.painel.registrar("acao", f"Janela para a tela {numero}")
+            self.painel.registrar(
+                "sistema", f"Atalho local mudar_tela em {time.monotonic() - inicio:.3f} s"
+            )
             await self._responder("Pronto.")
             return
+
+        nome_rapido = comando_rapido(texto)
+        if nome_rapido and nome_rapido in self.ferramentas:
+            ferramenta = self.ferramentas[nome_rapido]
+            if ferramenta.resposta_pronta:
+                chamada = Chamada("atalho-local", nome_rapido, {})
+                invalida = self._primeira_chamada_invalida([chamada])
+                if invalida:
+                    self.painel.registrar("erro", f"Atalho recusado: {invalida}")
+                    await self._responder(NAO_ENTENDI)
+                    return
+                self.ultimo_pedido = time.monotonic()
+                inicio = time.monotonic()
+                try:
+                    resultados = await self._executar([chamada])
+                    resposta = self._resposta_pronta(resultados)
+                    if resposta is None:
+                        resposta = self._frase_direta_dos_resultados(resultados)
+                    self.painel.registrar(
+                        "sistema", f"Atalho local {nome_rapido} em {time.monotonic() - inicio:.3f} s"
+                    )
+                    await self._responder(resposta)
+                except asyncio.CancelledError:
+                    raise
+                except Exception as exc:
+                    await self._falha(exc)
+                return
 
         # Cérebro fora (sem chave, sem internet, Ollama parado): dizer o motivo
         # é mais útil que um erro genérico depois de esperar o timeout.
@@ -365,6 +425,14 @@ class Agente(AgenteSimulado):
                 return
 
             resultados = await self._executar(passo.chamadas)
+            resposta = self._resposta_pronta(resultados)
+            if resposta is not None:
+                # Sem a chamada final, o turno tool_use ficaria incompleto na API.
+                # Descarta só este turno (ainda no fim do histórico) e preserva os anteriores.
+                self.cerebro.desfazer(marca)
+                self.painel.registrar("sistema", "Ferramenta respondeu sem nova consulta ao cérebro")
+                await self._responder(resposta)
+                return
             await self._mudar("pensando", f"consultando {self.cerebro.nome}")
             passo = await self._consultar(self.cerebro.devolver(resultados))
 
@@ -380,6 +448,28 @@ class Agente(AgenteSimulado):
             if erro:
                 return f"{c.nome}: {erro}"
         return None
+
+    def _resposta_pronta(self, resultados):
+        if not resultados or any(
+            r.erro or not self.ferramentas[r.chamada.nome].resposta_pronta for r in resultados
+        ):
+            return None
+        frases = [r.texto.strip() for r in resultados if r.texto.strip()]
+        return " ".join(frases) or None
+
+    @staticmethod
+    def _frase_direta_dos_resultados(resultados):
+        frases = []
+        for resultado in resultados:
+            if not resultado.erro:
+                frases.append(resultado.texto)
+                continue
+            detalhe = re.sub(r"^falhou:\s*", "", resultado.texto, flags=re.IGNORECASE).rstrip(".")
+            if resultado.chamada.nome == "ler_sensores":
+                frases.append(f"Não consegui ler os sensores: {detalhe}.")
+            else:
+                frases.append(f"Não consegui concluir o pedido: {detalhe}.")
+        return " ".join(frases)
 
     async def _executar(self, chamadas):
         resultados = []
@@ -399,6 +489,14 @@ class Agente(AgenteSimulado):
         if eh_confirmacao(texto):
             self.painel.registrar("sistema", "Confirmado pelo usuário")
             resultados = await self._executar(pendente["chamadas"])
+            resposta = self._resposta_pronta(resultados)
+            if resposta is not None:
+                # A ação está concluída; remova o tool_use pendente antes de falar,
+                # para que a próxima chamada à API comece em um histórico válido.
+                self.cerebro.desfazer(pendente["marca"])
+                self.painel.registrar("sistema", "Ferramenta respondeu sem nova consulta ao cérebro")
+                await self._responder(resposta)
+                return
         else:
             self.painel.registrar("sistema", "Não confirmado; nada foi feito")
             resultados = [Resultado(c, "o usuário NÃO confirmou; nada foi feito") for c in pendente["chamadas"]]
