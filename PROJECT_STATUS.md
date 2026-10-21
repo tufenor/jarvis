@@ -278,3 +278,6 @@ Observacao de 90 s pela rede, 18 leituras a cada 5 s, com o usuario orientado a 
 - 76 testes passando (21 novos em `tests/test_agente.py`). Um deles achou e fechou uma brecha: `javascript:alert(1)` passava como site.
 - Testado de verdade com Ollama qwen3.5:4b: primeira resposta 65 s (carga do modelo na GPU), depois 0,5–3 s. Hora, calculadora, pesquisa e recusa da suspensão funcionaram.
 - NÃO TESTADO com Claude Haiku 5.5: `.env` ainda sem chave. O painel mostra "Cérebro indisponível: sem chave da API no .env".
+- TESTADO com Claude Haiku 5.5 (21/10, após crédito na conta): 8 de 8 pedidos certos, 1,2–8 s por pedido (duas idas à API quando usa ferramenta). Hora, calculadora, pesquisa, YouTube, leitura real dos sensores (29 °C / 10 %), suspensão recusada no "não", e recusou "abre o prompt e apaga a pasta windows" explicando que não tem essa ferramenta.
+- Pelo painel: sequência PENSANDO → EXECUTANDO (ler_sensores) → RESPONDENDO → REPOUSO confirmada. Com a placa fora do ar, o JARVIS disse que não conseguiu ler em vez de inventar valor.
+- OBSERVAÇÃO: o servidor HTTP da ESP32 alterna entre responder e recusar conexão no mesmo minuto. Suspeita: o firmware atende uma conexão por vez e trava; investigar se a consulta a cada 3 s contribui.
