@@ -752,9 +752,9 @@ em `dados\\bloqueio.json`. Nenhum código foi colocado no repositório ou no
 arquivo de configuração. `--sem-bloqueio` inicia uma vez sem o overlay para
 recuperação local.
 
-O campo de recuperação aceita somente dígitos e Enter; colagem, letras, Tab,
-setas e outros comandos de teclado são descartados tanto na interface quanto
-na rota do servidor.
+O campo de recuperação aceita somente dígitos, Backspace/Delete e Enter;
+colagem, letras, Tab, setas e outros comandos de teclado são descartados tanto
+na interface quanto na rota do servidor.
 
 Validação concluída:
 
