@@ -80,6 +80,30 @@ def definir_senha_do_painel():
         return
 
 
+def definir_codigo_de_bloqueio():
+    """Define localmente o código do overlay, guardando somente o hash.
+
+    O valor nunca é argumento de linha de comando, log ou arquivo de código.
+    Isso permite trocar um código que tenha sido exposto sem transformá-lo em
+    senha do Windows e sem o JARVIS digitá-lo na tela de login.
+    """
+    import getpass
+    from .acesso import ARQUIVO_BLOQUEIO, definir_senha
+    print("Código local para liberar a tela do JARVIS (não é a senha do Windows).")
+    while True:
+        codigo = getpass.getpass("Código novo: ")
+        if codigo != getpass.getpass("Repita: "):
+            print("  os dois códigos não bateram, tente de novo\n")
+            continue
+        try:
+            definir_senha(codigo, ARQUIVO_BLOQUEIO)
+        except ValueError as exc:
+            print(f"  {exc}\n")
+            continue
+        print(f"\nPronto. Guardado somente como hash em {ARQUIVO_BLOQUEIO}.")
+        return
+
+
 def _nomes_de_skills():
     """Nomes das skills instaladas, para entrarem no vocabulário do Whisper."""
     pasta = os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))), "skills")
@@ -95,13 +119,22 @@ def main():
     parser.add_argument("--servidor", action="store_true", help="sem janela, sem microfone e sem voz")
     parser.add_argument("--senha", action="store_true",
                         help="define a senha de acesso ao painel de fora deste PC")
+    parser.add_argument("--codigo-bloqueio", action="store_true",
+                        help="define localmente o código do bloqueio pós-login")
+    parser.add_argument("--sem-bloqueio", action="store_true",
+                        help="inicia uma vez sem o overlay pós-login, para recuperação")
     args = parser.parse_args()
 
     if args.senha:
         definir_senha_do_painel()
         return
+    if args.codigo_bloqueio:
+        definir_codigo_de_bloqueio()
+        return
 
     config = carregar()
+    if args.sem_bloqueio:
+        config.setdefault("bloqueio_pos_login", {})["ativar"] = False
     porta = config["porta"]
     print(f"JARVIS no ar:  http://localhost:{porta}   (celular: http://{ip_na_rede()}:{porta})")
 
@@ -139,7 +172,9 @@ def main():
         audio_do_pc = AudioDoPC()
         audio_do_pc.iniciar()
         ouvinte.filtro_origem = FiltroDeOrigem(audio_do_pc)
-    janela = Janela(config.get("janela", {}))
+    config_janela = dict(config.get("janela", {}))
+    config_janela["bloqueio_pos_login"] = config.get("bloqueio_pos_login", {})
+    janela = Janela(config_janela)
 
     app = criar_app(config, voz=voz, ouvinte=ouvinte, janela=janela)
     servidor = uvicorn.Server(uvicorn.Config(app, host=config["host"], port=porta, log_level="warning"))
@@ -149,9 +184,16 @@ def main():
 
     # A janela do pywebview precisa da thread principal.
     import webview
-    janela.criar(f"http://127.0.0.1:{porta}/")
-    # Mover antes de a janela existir na tela não tem efeito: espera o "shown".
-    janela.janela.events.shown += lambda: janela.ir_para(janela.tela_repouso)
+    url = f"http://127.0.0.1:{porta}/"
+    if janela.bloqueio_ativo:
+        # A janela normal fica carregada, mas escondida; ao liberar por voz ou
+        # pelo código local ela aparece sem reiniciar o servidor.
+        janela.criar(url, ocultar=True)
+        janela.criar_bloqueio(f"http://127.0.0.1:{porta}/bloqueio")
+    else:
+        janela.criar(url)
+        # Mover antes de a janela existir na tela não tem efeito: espera o "shown".
+        janela.janela.events.shown += lambda: janela.ir_para(janela.tela_repouso)
     webview.start()
     # Janela fechada = aplicativo encerrado (as threads de áudio são daemon).
     import logging

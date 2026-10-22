@@ -1,0 +1,85 @@
+<!doctype html>
+<html lang="pt-BR">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>J.A.R.V.I.S. — tela protegida</title>
+  <link rel="stylesheet" href="/interface/bloqueio.css">
+</head>
+<body>
+  <main class="bloqueio" aria-labelledby="titulo">
+    <div class="marca" aria-hidden="true">J.A.R.V.I.S.</div>
+    <div class="nucleo" aria-hidden="true"><span></span></div>
+    <p class="rotulo">TELA PROTEGIDA</p>
+    <h1 id="titulo">Aguardando liberação</h1>
+    <p class="instrucao">Diga <strong>“Jarvis, liberar tela”</strong> com sua voz cadastrada ou use o código local.</p>
+
+    <form id="form-codigo" autocomplete="off" novalidate>
+      <label for="codigo">CÓDIGO LOCAL DO JARVIS</label>
+      <div class="entrada">
+        <input id="codigo" name="codigo" type="password" inputmode="numeric"
+               pattern="[0-9]*" maxlength="64" autocomplete="off"
+               spellcheck="false" aria-describedby="mensagem">
+        <button type="submit">LIBERAR</button>
+      </div>
+    </form>
+    <p id="mensagem" class="mensagem" role="status" aria-live="polite">Microfone ativo; comandos estão bloqueados.</p>
+  </main>
+  <script>
+    (function () {
+      "use strict";
+      var form = document.getElementById("form-codigo");
+      var codigo = document.getElementById("codigo");
+      var mensagem = document.getElementById("mensagem");
+
+      // A página não tem barra, menu, arraste ou comandos de teclado. A única
+      // exceção é o input de código, que aceita apenas dígitos para liberar.
+      ["contextmenu", "dragstart", "selectstart", "dblclick"].forEach(function (tipo) {
+        document.addEventListener(tipo, function (ev) { ev.preventDefault(); }, true);
+      });
+      document.addEventListener("keydown", function (ev) {
+        if (ev.target === codigo && /^[0-9]$/.test(ev.key)) return;
+        if (ev.target === codigo && ["Backspace", "Delete", "ArrowLeft", "ArrowRight", "Home", "End", "Tab"].indexOf(ev.key) >= 0) return;
+        ev.preventDefault();
+        ev.stopPropagation();
+      }, true);
+      document.addEventListener("keyup", function (ev) { ev.preventDefault(); }, true);
+      document.addEventListener("keypress", function (ev) { ev.preventDefault(); }, true);
+
+      fetch("/api/bloqueio/status").then(function (res) { return res.json(); }).then(function (estado) {
+        if (!estado.codigo_configurado) {
+          form.classList.add("indisponivel");
+          codigo.disabled = true;
+          form.querySelector("button").disabled = true;
+          mensagem.textContent = "Código local não configurado; use a frase de voz.";
+        }
+      }).catch(function () {});
+
+      form.addEventListener("submit", function (ev) {
+        ev.preventDefault();
+        var valor = codigo.value;
+        if (!valor) return;
+        mensagem.textContent = "Validando código local…";
+        fetch("/api/bloqueio/desbloquear", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ codigo: valor })
+        }).then(function (res) {
+          return res.json().then(function (dados) { return { ok: res.ok, dados: dados }; });
+        }).then(function (resultado) {
+          if (resultado.ok) {
+            mensagem.textContent = "Tela liberada.";
+            document.body.classList.add("liberando");
+            return;
+          }
+          codigo.value = "";
+          mensagem.textContent = resultado.dados.detail || "Código local incorreto.";
+          codigo.focus();
+        }).catch(function () {
+          mensagem.textContent = "Não foi possível validar o código local.";
+        });
+      });
+    }());
+  </script>
+</body>
+</html>

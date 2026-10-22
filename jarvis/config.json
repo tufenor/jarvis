@@ -50,6 +50,12 @@
     "tela_repouso": 1,
     "repouso_apos_s": 60
   },
+  "bloqueio_pos_login": {
+    "ativar": true,
+    "frase_liberar": "liberar tela",
+    "exigir_voz_conhecida": true,
+    "vozes_permitidas": []
+  },
   "conversa": {
     "aberta_s": 12
   },

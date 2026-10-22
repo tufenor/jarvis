@@ -1,0 +1,31 @@
+:root {
+  color-scheme: dark;
+  font-family: "Segoe UI", Arial, sans-serif;
+  background: #06080a;
+  color: #dcecf2;
+}
+
+* { box-sizing: border-box; }
+html, body { width: 100%; height: 100%; margin: 0; overflow: hidden; }
+body { user-select: none; cursor: default; background: radial-gradient(circle at center, #102027 0, #06080a 58%); }
+.bloqueio { min-height: 100vh; display: grid; place-items: center; align-content: center; gap: 14px; text-align: center; padding: 6vh 5vw; }
+.marca { color: #75e3ff; font: 600 clamp(1.2rem, 2vw, 2rem)/1 monospace; letter-spacing: .32em; }
+.nucleo { width: clamp(100px, 15vw, 190px); aspect-ratio: 1; display: grid; place-items: center; border: 1px solid rgba(117, 227, 255, .35); border-radius: 50%; box-shadow: 0 0 70px rgba(36, 178, 221, .22), inset 0 0 35px rgba(36, 178, 221, .17); animation: respirar 2.8s ease-in-out infinite; }
+.nucleo span { width: 38%; aspect-ratio: 1; border-radius: 50%; background: #75e3ff; box-shadow: 0 0 35px 14px rgba(117, 227, 255, .48); }
+.rotulo { margin: 22px 0 0; color: #70bdcf; font: 500 .75rem/1 monospace; letter-spacing: .28em; }
+h1 { margin: 0; font-size: clamp(1.35rem, 3vw, 2.7rem); font-weight: 400; letter-spacing: .02em; }
+.instrucao, .mensagem { margin: 0; color: #9db4bc; font-size: clamp(.85rem, 1.4vw, 1.1rem); }
+.instrucao strong { color: #dcecf2; font-weight: 500; }
+form { width: min(560px, 92vw); margin-top: 18px; text-align: left; }
+label { display: block; margin-bottom: 8px; color: #70bdcf; font: 500 .72rem/1 monospace; letter-spacing: .13em; }
+.entrada { display: flex; gap: 8px; }
+input, button { min-height: 46px; border: 1px solid rgba(117, 227, 255, .35); border-radius: 5px; font: 500 1rem/1 monospace; }
+input { flex: 1; min-width: 0; padding: 0 14px; color: #eafaff; background: rgba(7, 18, 22, .9); user-select: text; }
+input:focus { outline: 2px solid #75e3ff; outline-offset: 2px; }
+button { padding: 0 18px; color: #051015; background: #75e3ff; cursor: pointer; }
+button:disabled, form.indisponivel { opacity: .45; }
+button:disabled { cursor: not-allowed; }
+.mensagem { min-height: 1.3em; font-size: .8rem; }
+.liberando { animation: sumir .45s ease-out forwards; }
+@keyframes respirar { 50% { transform: scale(1.035); opacity: .78; } }
+@keyframes sumir { to { opacity: 0; } }

@@ -733,3 +733,34 @@ na Logon UI. A captação de voz no desktop seguro e um desbloqueio somente por
 voz não foram implementados: o Credential Provider não substitui o pacote de
 autenticação do Windows. A senha informada no chat deve ser trocada pelo usuário
 e não foi gravada no projeto.
+
+## Tela de bloqueio pós-login do JARVIS (22/10/2026)
+
+O aplicativo agora pode iniciar direto em um overlay de bloqueio pós-login,
+com uma janela sem moldura por monitor, sem seleção, arraste, menu ou comandos
+gerais de teclado. A janela normal do painel fica escondida até a liberação.
+Enquanto o overlay está ativo, as rotas de comando, ferramentas, ações,
+demonstrações e WebSocket também são recusadas; somente saúde, diagnóstico e
+as duas rotas locais de desbloqueio permanecem disponíveis.
+
+A liberação por voz exige a frase fixa “Jarvis, liberar tela” e, na configuração
+atual, uma voz já cadastrada em `dados\\vozes.json`. Ela é tratada antes da
+conversa, das skills e do cérebro. A tela também tem um campo de código local;
+ele é configurado com `python -m jarvis --codigo-bloqueio` ou por
+`scripts\\configurar_codigo_bloqueio.bat` e é guardado somente como hash scrypt
+em `dados\\bloqueio.json`. Nenhum código foi colocado no repositório ou no
+arquivo de configuração. `--sem-bloqueio` inicia uma vez sem o overlay para
+recuperação local.
+
+Validação concluída:
+
+- 217 testes unitários passando;
+- `compileall` e `git diff --check` sem erros;
+- smoke test FastAPI confirmou página, bloqueio de `/api/comando`, código
+  incorreto recusado e código local correto liberando a janela.
+
+O reconhecimento de locutor é uma conveniência local e pode falhar ou aceitar
+uma imitação; o código local é o fallback. O overlay é uma proteção da sessão
+do JARVIS, não o secure desktop do Windows: atalhos do sistema, Ctrl+Alt+Del,
+encerramento do processo ou outra conta administrativa continuam sendo
+mecanismos de recuperação do Windows.

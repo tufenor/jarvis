@@ -23,6 +23,7 @@ from pathlib import Path
 
 RAIZ = Path(__file__).resolve().parents[1]
 ARQUIVO = RAIZ / "dados" / "painel.json"
+ARQUIVO_BLOQUEIO = RAIZ / "dados" / "bloqueio.json"
 VALIDADE_S = 30 * 24 * 3600      # 30 dias: é o celular do dono, não um banco
 COOKIE = "jarvis_sessao"
 LOCAIS = {"127.0.0.1", "::1", "localhost"}

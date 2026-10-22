@@ -211,8 +211,27 @@ class Agente(AgenteSimulado):
         await self._mudar("ouvindo", "conversa aberta — pode falar sem dizer Jarvis")
         asyncio.ensure_future(self._fechar_conversa_quando_parada())
 
+    async def _tratar_bloqueio(self, texto, falante=None):
+        """Enquanto o overlay está ativo, somente a frase fixa pode liberar.
+
+        Todo o restante é descartado antes de conversa, confirmação, skill ou
+        cérebro. Assim uma fala captada na tela de bloqueio nunca vira comando.
+        """
+        if not self.janela or not getattr(self.janela, "bloqueada", False):
+            return False
+        from .ouvinte import separar_chamado
+        chamou, pedido = separar_chamado(texto)
+        voz_confere = getattr(self.janela, "voz_de_liberacao_confere", lambda _: True)
+        if (chamou and self.janela.frase_de_liberacao_confere(pedido)
+                and voz_confere(falante)):
+            if await asyncio.to_thread(self.janela.desbloquear):
+                await self._responder("Tela do JARVIS liberada.")
+        return True
+
     async def ao_ouvir(self, texto, audio=None, falante=None):
         from .ouvinte import separar_chamado
+        if await self._tratar_bloqueio(texto, falante):
+            return
         # Fluxos locais (por exemplo a pergunta de boas-vindas) aceitam apenas
         # sim/não e não exigem a palavra "Jarvis". Fala que não é resposta
         # binária fica fora do agente e o temporizador continua correndo.

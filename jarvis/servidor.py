@@ -14,7 +14,7 @@ from fastapi.responses import FileResponse, JSONResponse, RedirectResponse
 from fastapi.staticfiles import StaticFiles
 from pydantic import BaseModel
 
-from .acesso import COOKIE, Acesso
+from .acesso import ARQUIVO_BLOQUEIO, COOKIE, LOCAIS, Acesso
 from .agente import Agente
 from .cerebro import carregar_env, criar_cerebro
 from .config import PASTA
@@ -34,6 +34,10 @@ class Comando(BaseModel):
 
 class Entrada(BaseModel):
     senha: str
+
+
+class CodigoBloqueio(BaseModel):
+    codigo: str
 
 
 def endereco_de(pedido):
@@ -88,6 +92,8 @@ async def vigiar_janela(agente, repouso_apos_s):
     """Parado por um tempo, a janela volta para a tela de repouso (a secundária)."""
     while True:
         await asyncio.sleep(2)
+        if not getattr(agente, "janela", None) or agente.janela.bloqueada:
+            continue
         parado = time.monotonic() - agente.ultima_atividade
         if agente.painel.agente["estado"] == "repouso" and parado > repouso_apos_s:
             await asyncio.to_thread(agente.janela.repousar)
@@ -142,6 +148,7 @@ def criar_app(config, placa=None, iniciar_vigias=True, cerebro=None, abrir=None,
     # antes de o cliente da Anthropic ser criado.
     carregar_env(PASTA.parent / ".env")
     acesso = Acesso()
+    bloqueio_acesso = Acesso(ARQUIVO_BLOQUEIO)
     painel = Painel(nome_cerebro=config["cerebro"]["tipo"])
     placa = placa or Placa(config["placa"]["url"], config["placa"]["timeout_s"])
     agente = criar_agente(config, painel, placa, cerebro, abrir, voz, ouvinte, janela)
@@ -157,7 +164,8 @@ def criar_app(config, placa=None, iniciar_vigias=True, cerebro=None, abrir=None,
                 tarefas.append(asyncio.create_task(agente.preparar_cerebro()))
                 agente.ligar_voz(asyncio.get_running_loop())
                 boas_vindas = config.get("boas_vindas", {})
-                if boas_vindas.get("ativar", False) and agente.voz and agente.ouvinte:
+                if (not janela or not janela.bloqueada) and boas_vindas.get("ativar", False) \
+                        and agente.voz and agente.ouvinte:
                     from .entretenimento import executar as executar_boas_vindas
                     from .ferramentas import _abrir_padrao
                     tarefas.append(asyncio.create_task(
@@ -184,7 +192,11 @@ def criar_app(config, placa=None, iniciar_vigias=True, cerebro=None, abrir=None,
     app.state.agente = agente
     app.state.acesso = acesso
 
-    LIVRES = {"/login", "/interface/login.css", "/api/saude"}
+    LIVRES = {"/login", "/bloqueio", "/interface/login.css",
+              "/interface/bloqueio.css", "/api/saude",
+              "/api/bloqueio/status", "/api/bloqueio/desbloquear"}
+    LEITURAS_DURANTE_BLOQUEIO = {"/api/saude", "/api/diagnostico",
+                                 "/api/bloqueio/status", "/api/bloqueio/desbloquear"}
 
     @app.middleware("http")
     async def exigir_acesso(pedido: Request, seguir):
@@ -196,6 +208,12 @@ def criar_app(config, placa=None, iniciar_vigias=True, cerebro=None, abrir=None,
             return await seguir(pedido)
         pode, motivo = acesso.liberado(endereco_de(pedido), pedido.cookies.get(COOKIE))
         if pode:
+            if (janela and janela.bloqueada and pedido.url.path.startswith("/api/")
+                    and pedido.url.path not in LEITURAS_DURANTE_BLOQUEIO):
+                return JSONResponse(
+                    {"erro": "JARVIS bloqueado; liberação por voz ou código local"},
+                    status_code=423,
+                )
             return await seguir(pedido)
         if pedido.url.path.startswith("/api/"):
             return JSONResponse({"erro": "precisa entrar", "motivo": motivo}, status_code=401)
@@ -230,9 +248,45 @@ def criar_app(config, placa=None, iniciar_vigias=True, cerebro=None, abrir=None,
     async def inicio():
         return FileResponse(INTERFACE / "index.html")
 
+    @app.get("/bloqueio")
+    async def tela_de_bloqueio():
+        return FileResponse(INTERFACE / "bloqueio.html")
+
+    @app.get("/api/bloqueio/status")
+    async def status_do_bloqueio():
+        bloqueio_acesso.recarregar()
+        return {
+            "bloqueada": bool(janela and janela.bloqueada),
+            "codigo_configurado": bloqueio_acesso.tem_senha,
+            "frase_liberar": janela.frase_liberar if janela else "liberar tela",
+            "voz_conhecida_exigida": bool(janela and janela.exigir_voz_conhecida),
+        }
+
+    @app.post("/api/bloqueio/desbloquear")
+    async def desbloquear_por_codigo(codigo: CodigoBloqueio, pedido: Request):
+        # O campo é uma recuperação local do overlay, não uma porta remota.
+        if endereco_de(pedido) not in LOCAIS:
+            raise HTTPException(403, "o código só pode ser usado nesta máquina")
+        if not janela or not janela.bloqueada:
+            return {"ok": True, "ja_liberado": True}
+        bloqueio_acesso.recarregar()
+        if not bloqueio_acesso.tem_senha:
+            raise HTTPException(503, "código local ainda não configurado")
+        if not bloqueio_acesso.conferir_senha(codigo.codigo):
+            painel.registrar("sistema", "Tentativa de código local recusada")
+            await asyncio.sleep(0.6)
+            raise HTTPException(401, "código local incorreto")
+        await asyncio.to_thread(janela.desbloquear)
+        painel.registrar("sistema", "Tela de bloqueio liberada por código local")
+        await painel.publicar()
+        return {"ok": True}
+
     @app.websocket("/ws")
     async def canal(ws: WebSocket):
         # O middleware HTTP não vê WebSocket: a porta tem que ser trancada aqui.
+        if janela and janela.bloqueada:
+            await ws.close(code=4423)
+            return
         pode, _ = acesso.liberado(ws.client.host if ws.client else "",
                                   ws.cookies.get(COOKIE))
         if not pode:
