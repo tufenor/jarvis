@@ -272,6 +272,8 @@ def criar_app(config, placa=None, iniciar_vigias=True, cerebro=None, abrir=None,
         bloqueio_acesso.recarregar()
         if not bloqueio_acesso.tem_senha:
             raise HTTPException(503, "código local ainda não configurado")
+        if not codigo.codigo.isdigit():
+            raise HTTPException(400, "use somente dígitos")
         if not bloqueio_acesso.conferir_senha(codigo.codigo):
             painel.registrar("sistema", "Tentativa de código local recusada")
             await asyncio.sleep(0.6)

@@ -95,6 +95,9 @@ def definir_codigo_de_bloqueio():
         if codigo != getpass.getpass("Repita: "):
             print("  os dois códigos não bateram, tente de novo\n")
             continue
+        if not codigo.isdigit():
+            print("  use somente dígitos\n")
+            continue
         try:
             definir_senha(codigo, ARQUIVO_BLOQUEIO)
         except ValueError as exc:

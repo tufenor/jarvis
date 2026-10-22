@@ -12,15 +12,14 @@
     <div class="nucleo" aria-hidden="true"><span></span></div>
     <p class="rotulo">TELA PROTEGIDA</p>
     <h1 id="titulo">Aguardando liberação</h1>
-    <p class="instrucao">Diga <strong>“Jarvis, liberar tela”</strong> com sua voz cadastrada ou use o código local.</p>
+    <p class="instrucao">Diga <strong>“Jarvis, liberar tela”</strong> com sua voz cadastrada ou digite somente os dígitos e pressione Enter.</p>
 
     <form id="form-codigo" autocomplete="off" novalidate>
       <label for="codigo">CÓDIGO LOCAL DO JARVIS</label>
       <div class="entrada">
         <input id="codigo" name="codigo" type="password" inputmode="numeric"
                pattern="[0-9]*" maxlength="64" autocomplete="off"
-               spellcheck="false" aria-describedby="mensagem">
-        <button type="submit">LIBERAR</button>
+               spellcheck="false" aria-describedby="mensagem" autofocus>
       </div>
     </form>
     <p id="mensagem" class="mensagem" role="status" aria-live="polite">Microfone ativo; comandos estão bloqueados.</p>
@@ -33,24 +32,32 @@
       var mensagem = document.getElementById("mensagem");
 
       // A página não tem barra, menu, arraste ou comandos de teclado. A única
-      // exceção é o input de código, que aceita apenas dígitos para liberar.
+      // exceção é o input de código, que aceita apenas dígitos e Enter.
       ["contextmenu", "dragstart", "selectstart", "dblclick"].forEach(function (tipo) {
         document.addEventListener(tipo, function (ev) { ev.preventDefault(); }, true);
       });
       document.addEventListener("keydown", function (ev) {
-        if (ev.target === codigo && /^[0-9]$/.test(ev.key)) return;
-        if (ev.target === codigo && ["Backspace", "Delete", "ArrowLeft", "ArrowRight", "Home", "End", "Tab"].indexOf(ev.key) >= 0) return;
+        if (ev.target === codigo && (/^[0-9]$/.test(ev.key) || ev.key === "Enter")) return;
         ev.preventDefault();
         ev.stopPropagation();
       }, true);
-      document.addEventListener("keyup", function (ev) { ev.preventDefault(); }, true);
-      document.addEventListener("keypress", function (ev) { ev.preventDefault(); }, true);
+      document.addEventListener("keyup", function (ev) {
+        if (ev.target === codigo && (/^[0-9]$/.test(ev.key) || ev.key === "Enter")) return;
+        ev.preventDefault();
+      }, true);
+      document.addEventListener("keypress", function (ev) {
+        if (ev.target === codigo && (/^[0-9]$/.test(ev.key) || ev.key === "Enter")) return;
+        ev.preventDefault();
+      }, true);
+      codigo.addEventListener("paste", function (ev) { ev.preventDefault(); });
+      codigo.addEventListener("input", function () {
+        codigo.value = codigo.value.replace(/[^0-9]/g, "");
+      });
 
       fetch("/api/bloqueio/status").then(function (res) { return res.json(); }).then(function (estado) {
         if (!estado.codigo_configurado) {
           form.classList.add("indisponivel");
           codigo.disabled = true;
-          form.querySelector("button").disabled = true;
           mensagem.textContent = "Código local não configurado; use a frase de voz.";
         }
       }).catch(function () {});
