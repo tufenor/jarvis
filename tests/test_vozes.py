@@ -433,3 +433,59 @@ class NarradorNaoVazaTests(unittest.TestCase):
             self.assertTrue(antigo.cancelado, "o narrador antigo tinha que ser cancelado")
             self.assertIsNone(agente.narrador)
         asyncio.run(tudo())
+
+
+from jarvis.fala import engrossar
+from jarvis.ouvinte import RMS_ALVO, normalizar
+
+
+class NormalizarTests(unittest.TestCase):
+    """Nivelar pelo PICO não ajudava (14,1% de erro, igual a não fazer nada);
+    pelo RMS caiu para 9,1% em fala comum."""
+
+    def test_fala_baixa_e_fala_alta_saem_no_mesmo_nivel(self):
+        baixa = fala_sintetica(2.0) * 0.05
+        alta = fala_sintetica(2.0) * 2.0
+        rms = lambda x: float(np.sqrt(np.mean(x ** 2)))
+        self.assertAlmostEqual(rms(normalizar(baixa)), rms(normalizar(alta)), delta=0.01)
+
+    def test_um_estalo_nao_manda_no_ganho_da_frase(self):
+        """O problema do pico: um clique fazia a frase inteira ficar baixa."""
+        fala = fala_sintetica(2.0) * 0.05
+        com_estalo = fala.copy()
+        com_estalo[1000] = 0.95
+        rms = lambda x: float(np.sqrt(np.mean(x ** 2)))
+        self.assertAlmostEqual(rms(normalizar(fala)), rms(normalizar(com_estalo)), delta=0.01)
+
+    def test_silencio_nao_e_amplificado(self):
+        silencio = np.zeros(16000, dtype=np.float32)
+        self.assertLess(float(np.abs(normalizar(silencio)).max()), 1e-6)
+
+    def test_nunca_estoura(self):
+        self.assertLessEqual(float(np.abs(normalizar(fala_sintetica(1.0) * 50)).max()), 1.0)
+
+    def test_chega_perto_do_alvo(self):
+        """O alvo vale para a parte FALADA, não para a média com as pausas."""
+        saida = normalizar(fala_sintetica(2.0) * 0.1)
+        self.assertAlmostEqual(float(np.sqrt(np.mean(saida ** 2))), RMS_ALVO, delta=0.02)
+
+
+class EngrossarTests(unittest.TestCase):
+    def test_baixa_o_tom(self):
+        sr = 22050
+        t = np.arange(sr) / sr
+        onda = np.sin(2 * np.pi * 200 * t).astype(np.float32)
+        grave = engrossar(onda, sr, 0.88)
+
+        def frequencia(x):
+            espectro = np.abs(np.fft.rfft(x))
+            return float(np.fft.rfftfreq(len(x), 1 / sr)[int(np.argmax(espectro))])
+        self.assertLess(frequencia(grave), frequencia(onda) - 10)
+
+    def test_fator_1_nao_mexe_em_nada(self):
+        onda = fala_sintetica(1.0)
+        self.assertIs(engrossar(onda, 16000, 1.0), onda)
+
+    def test_fica_mais_longo_porque_o_tom_desceu(self):
+        onda = fala_sintetica(1.0)
+        self.assertGreater(len(engrossar(onda, 16000, 0.88)), len(onda))

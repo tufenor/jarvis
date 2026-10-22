@@ -55,14 +55,36 @@ def bip(sr=22050, duracao=0.07):
     return (onda * envelope * 0.25).astype(np.float32)
 
 
+def engrossar(audio, sr, fator):
+    """Abaixa o tom sem mudar a duração nem a qualidade.
+
+    Esticar a onda abaixa o tom E alonga a fala. Para a duração não mudar, a
+    síntese já sai mais rápida na mesma proporção (ver `Fala.__init__`), e aqui
+    só se estica de volta. Não há perda: o Piper gera nativamente e o estica é
+    uma reamostragem. As formantes descem junto, o que é o que dá a impressão
+    de voz "maior", não só mais baixa.
+    """
+    if fator >= 0.999:
+        return audio
+    from fractions import Fraction
+    from scipy.signal import resample_poly
+    razao = Fraction(fator).limit_denominator(200)
+    return resample_poly(audio, razao.denominator, razao.numerator).astype(np.float32)
+
+
 class Fala:
-    def __init__(self, voz="pt_BR-faber-medium", velocidade=1.08, efeito=1.0, usar_cuda=False):
+    def __init__(self, voz="pt_BR-cadu-medium", velocidade=1.08, efeito=1.0,
+                 gravidade=1.0, usar_cuda=False):
         from piper import PiperVoice, SynthesisConfig
 
         self.voz = PiperVoice.load(PASTA_MODELOS / f"{voz}.onnx", use_cuda=usar_cuda)
         self.sr = self.voz.config.sample_rate
+        # gravidade < 1 baixa o tom; a síntese compensa falando mais rápido,
+        # para o esticão devolver a duração original.
+        self.gravidade = max(0.75, min(1.0, gravidade))
         # length_scale > 1 deixa a fala mais pausada, como o JARVIS fala.
-        self.config = SynthesisConfig(length_scale=velocidade, noise_scale=0.55, noise_w_scale=0.7)
+        self.config = SynthesisConfig(length_scale=velocidade * self.gravidade,
+                                      noise_scale=0.55, noise_w_scale=0.7)
         self.efeito = efeito
         self.parar_evento = threading.Event()
 
@@ -71,6 +93,7 @@ class Fala:
         if not partes:
             return np.zeros(0, dtype=np.float32)
         audio = np.concatenate(partes).astype(np.float32) / 32768.0
+        audio = engrossar(audio, self.sr, self.gravidade)
         return tratar(audio, self.sr, self.efeito).astype(np.float32)
 
     def tocar(self, audio, ao_nivel=None, ao_referencia=None):

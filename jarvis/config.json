@@ -34,9 +34,10 @@
     "luz": false
   },
   "voz": {
-    "modelo": "pt_BR-faber-medium",
+    "modelo": "pt_BR-cadu-medium",
     "velocidade": 1.08,
-    "efeito": 1.0
+    "efeito": 1.0,
+    "gravidade": 0.93
   },
   "microfone": {
     "nome": "Microphone (Realtek(R) Audio)",

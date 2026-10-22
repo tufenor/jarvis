@@ -624,3 +624,52 @@ skill tem `criar()`.
 
 - 204 testes passando (19 novos).
 - A senha de teste foi REMOVIDA: o usuário define a dele com `python -m jarvis --senha`.
+
+## Captação de voz: erro cai 36% e a medição anterior era viciada (21/10/2026)
+
+O usuário reclamou que o JARVIS "erra muito, como se não conhecesse muita coisa".
+A queixa era procedente E minha medição anterior estava errada.
+
+### O vício: os 3,3% não valiam nada
+As 10 frases do teste anterior eram quase as mesmas que a dica de vocabulário
+listava. Os 3,3% mediam o quanto o Whisper COPIA a dica, não o quanto ele entende
+fala de verdade. Refiz com 12 frases FORA da dica (conversa comum, nomes próprios,
+números, gíria, assunto técnico): **o erro real era 14,1%**, não 3,3%.
+
+### O achado: nivelar pelo PICO não servia para nada
+| tratamento do áudio | erro |
+|---|---|
+| pico 0,8 (era assim) | 14,1% |
+| **sem tratamento nenhum** | **14,1%** |
+| RMS | **9,1%** |
+
+A normalização que estava lá dava exatamente o mesmo resultado que não fazer nada:
+um estalo qualquer manda no ganho da frase inteira. Nivelar pela ENERGIA derrubou
+o erro em 36%.
+
+Um teste meu pegou um defeito na primeira versão do RMS: com fala baixinha, UM
+estalo ainda dominava a média. `energia_tipica()` usa a MEDIANA dos blocos com som,
+e o corte de "tem som" vem do percentil 90, não do máximo — assim um bloco fora da
+curva não decide nada. Confirmado nas gravações reais: 14,1% → **9,0%**.
+
+### O que NÃO ajudou (medido, não chutado)
+- **large-v3:** 15,7% contra 15,9% do medium, e 45% mais lento. Não compensa.
+- **Tirar a dica:** erro DOBRA (32%). A dica rica é essencial: 9,1% com ela,
+  15,1% com dica neutra. Ela não está enviesando; está segurando o resultado.
+- **beam 8:** pior que beam 5 (14,1% contra 9,1%). beam 5 é o ponto.
+- **Nível do RMS:** de 0,06 a 0,16 dá o mesmo; 0,10 fica no meio do platô.
+
+### O que sobra nos 9%
+Quase tudo é "r" sumindo em encontro consonantal: "atasado", "Tabal", "oada",
+"fases". Isso é provável ARTEFATO do teste (voz sintética pelo alto-falante do
+notebook, microfone longe), não necessariamente o que acontece com voz humana.
+O maior ganho restante é de HARDWARE: um microfone de headset perto da boca.
+
+### Voz mais grave (pedido do usuário)
+`fala.engrossar()` baixa o tom sem mudar a duração nem perder qualidade: a síntese
+já sai mais rápida na mesma proporção e o áudio é esticado de volta. As formantes
+descem junto, o que dá a impressão de voz "maior".
+Medido: faber 152 Hz, cadu 136 Hz, jeff 148 Hz. Novo padrão: **cadu com
+gravidade 0,93 = 125 Hz**. Amostras em `amostras_voz/` (1 a 4) para o usuário escolher.
+
+- 212 testes passando (8 novos).

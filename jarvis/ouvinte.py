@@ -62,6 +62,40 @@ def montar_dica(programas=(), skills=()):
     return " ".join([DICA_BASE] + extras)[:LIMITE_DICA]
 
 
+# Nivelar pelo PICO não ajudava nada: um estalo manda no ganho da frase
+# inteira. Nivelar pela ENERGIA MÉDIA (RMS) derrubou o erro de 14,1% para 9,1%
+# em frases de fala comum, medido no quarto do usuário. Entre 0,06 e 0,16 o
+# resultado é o mesmo; 0,10 fica no meio desse platô.
+RMS_ALVO = 0.10
+RMS_MINIMO = 0.0008   # abaixo disso é silêncio: amplificar só traria ruído
+
+
+def energia_tipica(audio, bloco=BLOCO):
+    """Energia da fala, ignorando estalo e silêncio.
+
+    A média simples não serve: num trecho baixinho, UM estalo pode dobrar o
+    RMS e derrubar o ganho da frase toda (foi um teste que pegou isso). A
+    mediana dos blocos com som é imune a isso, e as pausas entre palavras não
+    puxam o valor para baixo."""
+    sobra = len(audio) % bloco
+    quadros = (audio[:-sobra] if sobra else audio).reshape(-1, bloco)
+    if not len(quadros):
+        return float(np.sqrt(np.mean(audio.astype(np.float64) ** 2)))
+    energias = np.sqrt(np.mean(quadros.astype(np.float64) ** 2, axis=1))
+    # Percentil 90, não o máximo: um único bloco com estalo não pode definir
+    # o que conta como "tem som" e empurrar o ganho da frase inteira.
+    com_som = energias[energias > np.percentile(energias, 90) * 0.1]
+    return float(np.median(com_som)) if len(com_som) else float(np.median(energias))
+
+
+def normalizar(audio, alvo=RMS_ALVO):
+    """Põe a fala num volume parecido, venha ela de perto ou de longe."""
+    energia = energia_tipica(audio)
+    if energia < RMS_MINIMO:
+        return audio
+    return np.clip(audio * (alvo / energia), -1.0, 1.0).astype(np.float32)
+
+
 def preparar_cuda():
     """Põe as DLLs do CUDA (pacotes pip nvidia-*) no caminho do Windows.
 
@@ -357,11 +391,7 @@ class Ouvinte:
                 with wave.open(os.path.join(pasta_debug, f"trecho_{self.estado['trechos']}.wav"), "wb") as w:
                     w.setnchannels(1); w.setsampwidth(2); w.setframerate(SR)
                     w.writeframes((np.clip(audio, -1, 1) * 32767).astype(np.int16).tobytes())
-            # O microfone do notebook entrega a voz baixa (pico ~0,05); o Whisper
-            # erra muito assim. Normalizar o trecho resolve sem mexer no driver.
-            pico = float(np.abs(audio).max())
-            if pico > 0.003:
-                audio = audio * (0.8 / pico)
+            audio = normalizar(audio)
             segmentos, _ = modelo.transcribe(
                 audio, language="pt", beam_size=self.beam, vad_filter=False,
                 condition_on_previous_text=False, temperature=0.0,

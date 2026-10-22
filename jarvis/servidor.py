@@ -19,7 +19,8 @@ from .agente import Agente
 from .cerebro import carregar_env, criar_cerebro
 from .config import PASTA
 from .estado import Painel, agora_iso
-from .ferramentas import criar_ferramentas, criar_ferramentas_de_skills
+from .ferramentas import (ErroFerramenta, criar_ferramentas,
+                          criar_ferramentas_de_skills, validar)
 from .skills import Skills
 from .placa import ACOES_LUZ, Placa, agente_energia_no_ar, descrever_erro
 from .simulador import AgenteSimulado
@@ -241,6 +242,49 @@ def criar_app(config, placa=None, iniciar_vigias=True, cerebro=None, abrir=None,
             pass
         finally:
             painel.clientes.discard(ws)
+
+    @app.get("/api/estado")
+    async def estado_agora():
+        """O mesmo retrato que vai pelo WebSocket, para quem prefere pedir."""
+        return painel.retrato()
+
+    @app.get("/api/ferramentas")
+    async def listar_ferramentas():
+        """O que o JARVIS sabe fazer, para quem o controla de fora (MCP)."""
+        return [
+            {"nome": f.nome, "descricao": f.descricao, "argumentos": f.esquema(),
+             "perigosa": f.perigosa,
+             "skill": (skills.dona_da_ferramenta(f.nome).nome
+                       if skills.dona_da_ferramenta(f.nome) else "base")}
+            for f in agente.ferramentas.values()
+        ]
+
+    @app.post("/api/ferramenta/{nome}")
+    async def executar_ferramenta(nome: str, argumentos: dict | None = None):
+        """Executa UMA ferramenta direto, sem passar pelo cérebro.
+
+        Ação perigosa NÃO roda por aqui: a confirmação do JARVIS é falada, e
+        quem chama de fora não tem como dar esse "sim" pelo usuário. Quem
+        quiser suspender o PC fala com o JARVIS.
+        """
+        ferramenta = agente.ferramentas.get(nome)
+        if ferramenta is None:
+            raise HTTPException(404, f"não existe a ferramenta {nome}")
+        if ferramenta.perigosa:
+            raise HTTPException(
+                403, f"{nome} muda o estado da máquina e exige confirmação falada; "
+                     "peça isso ao JARVIS por voz")
+        argumentos = argumentos or {}
+        erro = validar(ferramenta, argumentos)
+        if erro:
+            raise HTTPException(400, erro)
+        try:
+            texto = await ferramenta.funcao(**argumentos)
+        except ErroFerramenta as exc:
+            raise HTTPException(502, str(exc))
+        painel.registrar("acao", f"{nome} (por MCP) → {texto}")
+        await painel.publicar()
+        return {"resultado": texto}
 
     @app.get("/api/diagnostico")
     async def diagnostico():

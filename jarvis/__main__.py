@@ -115,7 +115,8 @@ def main():
 
     print("Carregando voz e microfone...")
     v = config["voz"]
-    voz = Fala(v["modelo"], velocidade=v["velocidade"], efeito=v["efeito"])
+    voz = Fala(v["modelo"], velocidade=v["velocidade"], efeito=v["efeito"],
+               gravidade=v.get("gravidade", 1.0))
     m = config["microfone"]
     from .ouvinte import montar_dica
     ouvinte = Ouvinte(
