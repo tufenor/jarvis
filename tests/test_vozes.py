@@ -381,3 +381,55 @@ class VozConhecidaTests(unittest.TestCase):
         agente, cerebro = self.preparar(False)
         self.ouvir(agente, ("Jarvis, oi", "Gabriel"), ("continuando a conversa", None))
         self.assertEqual(len([h for h in cerebro.historico if h[0] == "user"]), 2)
+
+
+class NarradorNaoVazaTests(unittest.TestCase):
+    """"Task was destroyed but it is pending" aparecia no log a cada pedido que
+    saía por um caminho sem passar por _responder."""
+
+    def montar(self, passos):
+        agente, cerebro, painel, *_ = montar(passos)
+        agente.voz = type("V", (), {
+            "sr": 22050, "sintetizar": lambda s, t: t, "parar": lambda s: None})()
+
+        async def tocar(_audio):
+            pass
+        agente._tocar = tocar
+
+        async def sem_espera(_s, _g):
+            pass
+        agente._niveis = sem_espera
+        return agente
+
+    def pedir(self, agente, texto):
+        # processar() cria uma tarefa: precisa de um loop rodando.
+        async def tudo():
+            await agente.processar(texto)
+        asyncio.run(tudo())
+
+    def test_caminho_de_erro_fecha_o_narrador(self):
+        agente = self.montar([Passo(problema="resposta vazia")])
+        self.pedir(agente, "alguma coisa")
+        self.assertIsNone(agente.narrador, "narrador ficou pendurado")
+
+    def test_resposta_normal_tambem_fecha(self):
+        agente = self.montar([Passo(texto="Tudo certo.")])
+        self.pedir(agente, "me conta uma curiosidade")
+        self.assertIsNone(agente.narrador)
+
+    def test_pedido_novo_cancela_o_narrador_do_anterior(self):
+        from jarvis.narrador import Narrador
+        agente = self.montar([Passo(texto="ok")])
+
+        async def tocar(_a):
+            pass
+
+        async def tudo():
+            agente.narrador = Narrador(agente.voz, tocar)
+            agente.narrador.comecar()
+            antigo = agente.narrador
+            agente._iniciar(asyncio.sleep(0))
+            await agente.tarefa
+            self.assertTrue(antigo.cancelado, "o narrador antigo tinha que ser cancelado")
+            self.assertIsNone(agente.narrador)
+        asyncio.run(tudo())

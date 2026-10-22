@@ -359,7 +359,23 @@ class Agente(AgenteSimulado):
         if self.voz and self.audio_bip is not None:
             threading.Thread(target=self.voz.tocar_paralelo, args=(self.audio_bip,), daemon=True).start()
 
+    def _iniciar(self, corrotina):
+        # Pedido novo: o narrador do anterior não pode ficar esperando texto que
+        # nunca vem ("Task was destroyed but it is pending" aparecia no log).
+        if self.narrador:
+            self.narrador.cancelar()
+            self.narrador = None
+        return super()._iniciar(corrotina)
+
     async def _processar(self, texto):
+        try:
+            await self._processar_pedido(texto)
+        finally:
+            # Há caminhos que saem sem passar por _responder (não entendi,
+            # permissão negada, passo vazio). Nenhum pode vazar tarefa.
+            await self._fechar_narrador()
+
+    async def _processar_pedido(self, texto):
         self.painel.agente["ultima_fala"] = texto
         self.painel.registrar("fala", texto)
         self._confirmar_escuta()
@@ -567,6 +583,12 @@ class Agente(AgenteSimulado):
         return resultados
 
     async def _resolver_confirmacao(self, texto):
+        try:
+            await self._resolver(texto)
+        finally:
+            await self._fechar_narrador()
+
+    async def _resolver(self, texto):
         pendente, self.pendente = self.pendente, None
         if eh_confirmacao(texto):
             self.painel.registrar("sistema", "Confirmado pelo usuário")
@@ -610,7 +632,12 @@ class Agente(AgenteSimulado):
         narrador, self.narrador = self.narrador, None
         if narrador is None:
             return ""
-        return await narrador.terminar()
+        try:
+            return await narrador.terminar()
+        except asyncio.CancelledError:
+            raise
+        except Exception:
+            return ""   # fechar o narrador nunca pode derrubar o pedido
 
     async def _depois_de_falar(self, detalhe_final):
         if self.conversa is not None or self.pendente or self.cadastro:
