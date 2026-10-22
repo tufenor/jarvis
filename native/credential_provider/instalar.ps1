@@ -12,9 +12,9 @@ $installedDll = Join-Path $installDir 'JARVISCredentialProvider.dll'
 Copy-Item -LiteralPath $dll -Destination $installedDll -Force
 
 $regsvr32 = Join-Path ${env:windir} 'System32\regsvr32.exe'
-& $regsvr32 /s $installedDll
-if ($LASTEXITCODE -ne 0) {
-    throw "Registro do Credential Provider falhou com codigo $LASTEXITCODE."
+$registration = Start-Process -FilePath $regsvr32 -ArgumentList "/s `"$installedDll`"" -Wait -PassThru
+if ($registration.ExitCode -ne 0) {
+    throw "Registro do Credential Provider falhou com codigo $($registration.ExitCode)."
 }
 Write-Output "JARVIS Credential Provider instalado em $installedDll"
 Write-Output 'O bloco visual nao autentica e nao injeta senha; use Windows Hello/PIN.'
