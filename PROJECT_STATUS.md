@@ -703,3 +703,33 @@ A rotina fica em `jarvis/entretenimento.py` e `jarvis/historico.py`; as ações
 “continuar último vídeo” e “tocar música do histórico” também estão disponíveis
 na skill do YouTube. A validação física do microfone, da fala humana e do boot
 completo do Windows ainda precisa ser feita no próximo login.
+
+## Credential Provider nativo isolado para a Logon UI (22/10/2026)
+
+Foi criado `native/credential_provider/`, separado do aplicativo Python atual.
+O componente é uma DLL x64 nativa baseada nas interfaces oficiais de
+`ICredentialProvider` e `ICredentialProviderCredential`. Ele acrescenta um tile
+visual do JARVIS à tela de login, com imagem, título e estado honesto do áudio.
+
+- Não guarda, pede, recebe ou digita senha/PIN.
+- Não produz uma serialização de credenciais; Windows Hello, PIN, senha e os
+  demais providers continuam disponíveis.
+- Não altera `jarvis/`, o autostart pós-login ou a tela inteira do Windows.
+- `instalar.ps1` copia a DLL para `C:\Program Files\JARVIS\CredentialProvider`
+  e registra uma CLSID própria; `remover.ps1` desfaz o registro.
+
+Validação local concluída:
+
+- `build_x64.ps1`: DLL x64 compilada com Visual Studio Build Tools 2022.
+- `dumpbin`: exports `DllCanUnloadNow`, `DllGetClassObject`,
+  `DllRegisterServer` e `DllUnregisterServer` presentes.
+- Smoke test COM: `CoCreateInstance`, cenário `CPUS_LOGON`, quatro campos, tile
+  bitmap e `GetSerialization` sem credencial retornaram sucesso.
+- Registro HKLM e DLL em `C:\Program Files\JARVIS\CredentialProvider` foram
+  conferidos depois da instalação elevada.
+
+Ainda pendente: bloquear/reiniciar o Windows para confirmar visualmente o tile
+na Logon UI. A captação de voz no desktop seguro e um desbloqueio somente por
+voz não foram implementados: o Credential Provider não substitui o pacote de
+autenticação do Windows. A senha informada no chat deve ser trocada pelo usuário
+e não foi gravada no projeto.
