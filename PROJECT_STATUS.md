@@ -553,3 +553,27 @@ O teste real encontrou três defeitos que nenhum teste unitário tinha pego:
    está instalado, em vez de confiar no código de saída.
 
 - 175 testes passando (12 novos, todos nascidos destes defeitos).
+
+## Bug do narrador e brainstorm com o GPT (21/10/2026)
+
+BUG CORRIGIDO: "Task was destroyed but it is pending" aparecia no log a cada pedido
+que saía por um caminho sem passar por `_responder` (não entendi, permissão negada,
+passo vazio) ou que era cancelado. O narrador ficava esperando texto que nunca vinha.
+Agora: `_processar` e `_resolver_confirmacao` fecham o narrador num `finally`,
+`_iniciar` cancela o narrador do pedido anterior, e `_fechar_narrador` nunca derruba
+o pedido. 3 testes novos. 178 testes passando.
+
+ESTADO VERIFICADO NESTA DATA: placa ONLINE (HTTP 200), cérebro online, as 6 skills
+carregadas sem erro. Os únicos alertas são reais (movimento e ar seco de 7%).
+
+BRAINSTORM: o usuário pediu para "chamar os agentes do ChatGPT no Habblaud". O
+Habblaud é um coordenador de sessões do CLAUDE CODE (servidor local na porta 4747,
+que nem estava rodando) — não hospeda agentes do ChatGPT. O GPT-5 foi consultado
+pelo caminho que existe nesta máquina: Codex CLI (`codex exec` com dossiê pelo
+stdin, ver memória `gpt-via-codex-exec`).
+
+Resultado cru em `docs/BRAINSTORM_GPT.md`; minha leitura e a ordem recomendada em
+`docs/ROTEIRO.md`. Convergência independente nos três buracos: login no painel,
+recuperação automática e fala do ambiente virando pedido. A melhor ideia nova:
+atalhos que nascem do uso (o JARVIS percebe sequências repetidas de ferramentas
+já aprovadas e oferece salvar como rotina, sem nunca executar sozinho).
