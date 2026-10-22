@@ -9,6 +9,7 @@ ACOES_LUZ = {"luz_ligar": "/led/on", "luz_desligar": "/led/off", "luz_auto": "/l
 class Placa:
     def __init__(self, url, timeout_s=2.5):
         self.url = url.rstrip("/")
+        self.timeout = timeout_s
         # Um cliente só, reaproveitando conexão: o servidor HTTP da ESP32 é
         # de uma conexão por vez, e abrir socket novo a cada leitura pesa nela.
         self.cliente = httpx.AsyncClient(timeout=timeout_s)
@@ -34,6 +35,17 @@ class Placa:
         r = await self.cliente.get(self.url + "/acordar-pc", headers={"User-Agent": "curl/jarvis"})
         r.raise_for_status()
         return r.text.strip()
+
+    async def reconectar(self):
+        """Troca o cliente HTTP por um novo.
+
+        Uma conexão que ficou pendurada (placa travada no meio de uma resposta)
+        não volta sozinha: o jeito é abandonar e abrir outra."""
+        antigo, self.cliente = self.cliente, httpx.AsyncClient(timeout=self.timeout)
+        try:
+            await antigo.aclose()
+        except Exception:
+            pass
 
     async def fechar(self):
         await self.cliente.aclose()

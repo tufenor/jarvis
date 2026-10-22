@@ -22,6 +22,9 @@ SR = 16000
 BLOCO = 512                      # 32 ms: o tamanho que o Silero VAD espera
 PRE_ROLL_S = 0.4                 # guarda o começo da palavra, que o VAD perde
 SILENCIO_FIM_S = 0.7
+# O microfone some quando o Windows suspende, quando trocam de fone ou quando o
+# driver cai. Sem religar sozinho, o JARVIS fica surdo até alguém reiniciar.
+ESPERA_RECONEXAO_S = [1, 2, 5, 10, 20, 30]
 FALA_MAX_S = 15
 LIMIAR_INICIO = 0.55
 LIMIAR_SILENCIO = 0.35
@@ -195,7 +198,7 @@ class Ouvinte:
         self.estado = {"microfone": "parado", "whisper": "parado", "trechos": 0,
                        "transcricoes": 0, "ultimo_texto": "", "ultimo_tempo_s": None,
                        "descartados_do_pc": 0, "descartados_sem_confianca": 0,
-                       "ultima_confianca": None}
+                       "ultima_confianca": None, "reconexoes": 0}
 
     # ---- controle ----------------------------------------------------------
 
@@ -223,6 +226,21 @@ class Ouvinte:
         return None
 
     def _capturar(self):
+        """Mantém o microfone aberto, religando sozinho quando ele cai."""
+        tentativa = 0
+        while not self.parar.is_set():
+            antes = self.estado["trechos"]
+            self._abrir_microfone()
+            if self.parar.is_set():
+                return
+            # Se chegou a ouvir alguma coisa, a queda foi nova: recomeça a espera.
+            tentativa = 0 if self.estado["trechos"] > antes else tentativa + 1
+            espera = ESPERA_RECONEXAO_S[min(tentativa, len(ESPERA_RECONEXAO_S) - 1)]
+            self.estado["microfone"] = f"caiu ({self.erro}); religando em {espera}s"
+            self.estado["reconexoes"] += 1
+            time.sleep(espera)
+
+    def _abrir_microfone(self):
         import sounddevice as sd
         try:
             vad = VAD()

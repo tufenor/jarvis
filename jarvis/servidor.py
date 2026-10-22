@@ -9,11 +9,12 @@ import json
 import time
 
 import psutil
-from fastapi import FastAPI, HTTPException, WebSocket, WebSocketDisconnect
-from fastapi.responses import FileResponse
+from fastapi import FastAPI, HTTPException, Request, WebSocket, WebSocketDisconnect
+from fastapi.responses import FileResponse, JSONResponse, RedirectResponse
 from fastapi.staticfiles import StaticFiles
 from pydantic import BaseModel
 
+from .acesso import COOKIE, Acesso
 from .agente import Agente
 from .cerebro import carregar_env, criar_cerebro
 from .config import PASTA
@@ -30,21 +31,47 @@ class Comando(BaseModel):
     texto: str
 
 
+class Entrada(BaseModel):
+    senha: str
+
+
+def endereco_de(pedido):
+    """IP de quem está pedindo. Sem confiar em cabeçalho que o cliente escolhe:
+    X-Forwarded-For é fácil de forjar e aqui não há proxy nenhum na frente."""
+    return pedido.client.host if pedido.client else ""
+
+
+ESPERA_PLACA_S = [3, 5, 10, 20, 30, 60]
+
+
 async def vigiar_placa(painel, placa, intervalo_s):
+    """Lê a placa e, quando ela cai, espera cada vez mais antes de tentar.
+
+    O servidor HTTP da ESP32 atende uma conexão por vez; insistir de 3 em 3
+    segundos numa placa travada só piora. Quando ela volta, o ritmo normal volta
+    junto."""
+    falhas = 0
     while True:
         antes = painel.placa["online"]
         try:
             painel.placa.update(await placa.ler_status(), online=True, erro=None,
                                 ultimo_contato=agora_iso())
+            falhas = 0
         except Exception as exc:
             painel.placa.update(online=False, erro=descrever_erro(exc))
+            falhas += 1
+            # Conexão pendurada não se cura sozinha: abre um cliente novo.
+            if falhas == 3:
+                await placa.reconectar()
+                painel.registrar("placa", "Reabrindo a conexão com a placa")
         if antes != painel.placa["online"]:
             if painel.placa["online"]:
                 painel.registrar("placa", "Placa conectada")
             else:
                 painel.registrar("placa", f"Placa perdida: {painel.placa['erro']}")
         await painel.publicar()
-        await asyncio.sleep(intervalo_s)
+        espera = intervalo_s if not falhas else ESPERA_PLACA_S[min(falhas - 1, len(ESPERA_PLACA_S) - 1)]
+        await asyncio.sleep(espera)
 
 
 async def vigiar_sistema(painel, url_agente, intervalo_s):
@@ -65,6 +92,27 @@ async def vigiar_janela(agente, repouso_apos_s):
             await asyncio.to_thread(agente.janela.repousar)
 
 
+ESPERA_CEREBRO_S = [10, 20, 30, 60, 120]
+
+
+async def vigiar_cerebro(agente, painel):
+    """Cérebro fora do ar volta sozinho quando a internet volta.
+
+    Antes, uma queda da API deixava o JARVIS dizendo "estou sem cérebro" até
+    alguém falar com ele de novo; agora ele mesmo percebe que voltou."""
+    falhas = 0
+    while True:
+        if painel.cerebro.get("online", True):
+            falhas = 0
+            await asyncio.sleep(ESPERA_CEREBRO_S[0])
+            continue
+        await asyncio.sleep(ESPERA_CEREBRO_S[min(falhas, len(ESPERA_CEREBRO_S) - 1)])
+        falhas += 1
+        if await agente.verificar_cerebro():
+            painel.registrar("sistema", "Cérebro de volta")
+            falhas = 0
+
+
 def criar_agente(config, painel, placa, cerebro=None, abrir=None, voz=None, ouvinte=None, janela=None):
     if config["cerebro"]["tipo"] == "simulado" and cerebro is None:
         return AgenteSimulado(painel)
@@ -79,6 +127,7 @@ def criar_agente(config, painel, placa, cerebro=None, abrir=None, voz=None, ouvi
     ferramentas.update(skills.ferramentas())
     ferramentas.update({f.nome: f for f in criar_ferramentas_de_skills(skills)})
     painel.skills = skills.resumo()
+
     cerebro = cerebro or criar_cerebro(config["cerebro"], ferramentas)
     painel.cerebro["nome"] = cerebro.nome
     return Agente(painel, cerebro, ferramentas, voz=voz, ouvinte=ouvinte, janela=janela,
@@ -91,6 +140,7 @@ def criar_app(config, placa=None, iniciar_vigias=True, cerebro=None, abrir=None,
     # A chave da API mora no .env (fora do git); precisa estar no ambiente
     # antes de o cliente da Anthropic ser criado.
     carregar_env(PASTA.parent / ".env")
+    acesso = Acesso()
     painel = Painel(nome_cerebro=config["cerebro"]["tipo"])
     placa = placa or Placa(config["placa"]["url"], config["placa"]["timeout_s"])
     agente = criar_agente(config, painel, placa, cerebro, abrir, voz, ouvinte, janela)
@@ -113,6 +163,8 @@ def criar_app(config, placa=None, iniciar_vigias=True, cerebro=None, abrir=None,
             tarefas.append(asyncio.create_task(
                 vigiar_sistema(painel, config["agente_energia"]["url"],
                                config["agente_energia"]["intervalo_s"])))
+            if isinstance(agente, Agente):
+                tarefas.append(asyncio.create_task(vigiar_cerebro(agente, painel)))
         yield
         for t in tarefas:
             t.cancel()
@@ -122,6 +174,49 @@ def criar_app(config, placa=None, iniciar_vigias=True, cerebro=None, abrir=None,
     app = FastAPI(title="JARVIS", lifespan=ciclo_de_vida)
     app.state.painel = painel
     app.state.agente = agente
+    app.state.acesso = acesso
+
+    LIVRES = {"/login", "/interface/login.css", "/api/saude"}
+
+    @app.middleware("http")
+    async def exigir_acesso(pedido: Request, seguir):
+        """Um porteiro só, para TODAS as rotas.
+
+        Protege por omissão: rota nova nasce protegida, em vez de alguém ter
+        que lembrar de marcar cada uma."""
+        if pedido.url.path in LIVRES:
+            return await seguir(pedido)
+        pode, motivo = acesso.liberado(endereco_de(pedido), pedido.cookies.get(COOKIE))
+        if pode:
+            return await seguir(pedido)
+        if pedido.url.path.startswith("/api/"):
+            return JSONResponse({"erro": "precisa entrar", "motivo": motivo}, status_code=401)
+        return RedirectResponse("/login", status_code=303)
+
+    @app.get("/login")
+    async def tela_de_login():
+        return FileResponse(INTERFACE / "login.html")
+
+    @app.post("/login")
+    async def entrar(dados: Entrada, pedido: Request):
+        acesso.recarregar()   # senha trocada não exige reiniciar o JARVIS
+        if not acesso.tem_senha:
+            raise HTTPException(503, "ainda não há senha definida neste JARVIS")
+        if not acesso.conferir_senha(dados.senha):
+            painel.registrar("sistema", f"Tentativa de entrada recusada de {endereco_de(pedido)}")
+            # Atraso curto: deixa a tentativa em massa cara sem travar o servidor.
+            await asyncio.sleep(1.0)
+            raise HTTPException(401, "senha errada")
+        painel.registrar("sistema", f"Entrada liberada para {endereco_de(pedido)}")
+        resposta = JSONResponse({"ok": True})
+        resposta.set_cookie(COOKIE, acesso.criar_sessao(), httponly=True,
+                            samesite="lax", max_age=30 * 24 * 3600)
+        return resposta
+
+    @app.get("/api/saude")
+    async def saude():
+        """Única rota aberta: responde se o JARVIS está de pé, sem contar nada."""
+        return {"ok": True}
 
     @app.get("/")
     async def inicio():
@@ -129,6 +224,12 @@ def criar_app(config, placa=None, iniciar_vigias=True, cerebro=None, abrir=None,
 
     @app.websocket("/ws")
     async def canal(ws: WebSocket):
+        # O middleware HTTP não vê WebSocket: a porta tem que ser trancada aqui.
+        pode, _ = acesso.liberado(ws.client.host if ws.client else "",
+                                  ws.cookies.get(COOKIE))
+        if not pode:
+            await ws.close(code=4401)
+            return
         await ws.accept()
         painel.clientes.add(ws)
         try:

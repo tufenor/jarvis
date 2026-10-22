@@ -1,3 +1,4 @@
+import asyncio
 import sys
 import unittest
 from pathlib import Path
@@ -42,7 +43,9 @@ class ServidorTests(unittest.TestCase):
     def cliente(self, placa=None):
         self.placa = placa or PlacaFalsa()
         self.app = criar_app(CONFIG, placa=self.placa, iniciar_vigias=False)
-        return TestClient(self.app)
+        # O TestClient se apresenta como "testclient"; o porteiro só libera sem
+        # senha quem vem de 127.0.0.1 (a própria janela do JARVIS).
+        return TestClient(self.app, client=("127.0.0.1", 50000))
 
     def test_pagina_inicial_serve_a_interface(self):
         with self.cliente() as c:
@@ -113,3 +116,252 @@ class AlertasTests(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+class PorteiroTests(unittest.TestCase):
+    """Hoje qualquer um no Wi-Fi mandava comando. Isto fecha."""
+
+    def montar(self, senha=None):
+        import tempfile
+        from jarvis.acesso import Acesso, definir_senha
+        self.pasta = tempfile.TemporaryDirectory()
+        arq = Path(self.pasta.name) / "painel.json"
+        if senha:
+            definir_senha(senha, arq)
+        app = criar_app(CONFIG, placa=PlacaFalsa(), iniciar_vigias=False)
+        app.state.acesso.arquivo = arq
+        app.state.acesso.recarregar()
+        return app
+
+    def tearDown(self):
+        if hasattr(self, "pasta"):
+            self.pasta.cleanup()
+
+    def de_fora(self, app):
+        return TestClient(app, client=("192.168.0.77", 51000))
+
+    def test_sem_senha_o_de_fora_nao_entra(self):
+        app = self.montar()
+        with self.de_fora(app) as c:
+            self.assertEqual(c.post("/api/comando", json={"texto": "oi"}).status_code, 401)
+            self.assertEqual(c.get("/", follow_redirects=False).status_code, 303)
+
+    def test_senha_certa_abre_e_a_errada_nao(self):
+        app = self.montar("segredo123")
+        with self.de_fora(app) as c:
+            self.assertEqual(c.post("/login", json={"senha": "errada"}).status_code, 401)
+            self.assertEqual(c.post("/api/comando", json={"texto": "oi"}).status_code, 401)
+            self.assertEqual(c.post("/login", json={"senha": "segredo123"}).status_code, 200)
+            # o cookie fica no cliente; agora passa
+            self.assertEqual(c.post("/api/comando", json={"texto": "oi"}).status_code, 200)
+
+    def test_websocket_tambem_e_trancado(self):
+        """O middleware HTTP não vê WebSocket — sem trava própria, o canal com
+        todos os sensores ficaria aberto para a rede."""
+        app = self.montar("segredo123")
+        with self.de_fora(app) as c:
+            with self.assertRaises(Exception):
+                with c.websocket_connect("/ws"):
+                    pass
+
+    def test_a_propria_janela_nunca_precisa_de_senha(self):
+        app = self.montar("segredo123")
+        with TestClient(app, client=("127.0.0.1", 50000)) as c:
+            self.assertEqual(c.post("/api/comando", json={"texto": "oi"}).status_code, 200)
+
+    def test_saude_responde_sem_entrar_e_nao_conta_nada(self):
+        app = self.montar("segredo123")
+        with self.de_fora(app) as c:
+            r = c.get("/api/saude")
+            self.assertEqual(r.status_code, 200)
+            self.assertEqual(r.json(), {"ok": True})
+
+    def test_rota_nova_nasce_protegida(self):
+        """O porteiro é um middleware: quem cria rota não precisa lembrar de nada."""
+        app = self.montar("segredo123")
+
+        @app.get("/api/inventada")
+        async def inventada():
+            return {"segredo": 1}
+        with self.de_fora(app) as c:
+            self.assertEqual(c.get("/api/inventada").status_code, 401)
+
+
+class RecuperacaoTests(unittest.TestCase):
+    """Rede, placa e API caem. O JARVIS tem que voltar sozinho."""
+
+    def test_placa_espera_cada_vez_mais_e_reabre_a_conexao(self):
+        from jarvis.servidor import vigiar_placa
+        from jarvis.estado import Painel
+
+        class PlacaMorta:
+            def __init__(self):
+                self.reconexoes = 0
+
+            async def ler_status(self):
+                raise httpx.ConnectTimeout("travada")
+
+            async def reconectar(self):
+                self.reconexoes += 1
+
+        painel, placa = Painel(), PlacaMorta()
+        esperas = []
+
+        async def tudo():
+            import jarvis.servidor as mod
+            original = mod.asyncio.sleep
+
+            async def anotar(s):
+                if s:                      # 0 s vem do publicar(), não é espera
+                    esperas.append(s)
+                if len(esperas) >= 4:
+                    raise asyncio.CancelledError
+                await original(0)
+            mod.asyncio.sleep = anotar
+            try:
+                await vigiar_placa(painel, placa, 3)
+            except asyncio.CancelledError:
+                pass
+            finally:
+                mod.asyncio.sleep = original
+        asyncio.run(tudo())
+        self.assertEqual(esperas, sorted(esperas), "a espera tem que crescer, não encurtar")
+        self.assertGreater(esperas[-1], esperas[0])
+        self.assertEqual(placa.reconexoes, 1, "depois de 3 falhas, abre conexão nova")
+
+    def test_placa_que_volta_retoma_o_ritmo_normal(self):
+        from jarvis.servidor import vigiar_placa
+        from jarvis.estado import Painel
+
+        class PlacaIntermitente:
+            def __init__(self):
+                self.chamadas = 0
+
+            async def ler_status(self):
+                self.chamadas += 1
+                if self.chamadas <= 2:
+                    raise httpx.ConnectTimeout("travada")
+                return {"temperatura": 25, "umidade": 50, "movimento": False, "led": False}
+
+            async def reconectar(self):
+                pass
+
+        painel = Painel()
+        esperas = []
+
+        async def tudo():
+            import jarvis.servidor as mod
+            original = mod.asyncio.sleep
+
+            async def anotar(s):
+                if s:
+                    esperas.append(s)
+                if len(esperas) >= 3:
+                    raise asyncio.CancelledError
+                await original(0)
+            mod.asyncio.sleep = anotar
+            try:
+                await vigiar_placa(painel, PlacaIntermitente(), 3)
+            except asyncio.CancelledError:
+                pass
+            finally:
+                mod.asyncio.sleep = original
+        asyncio.run(tudo())
+        self.assertEqual(esperas[-1], 3, "voltou: tem que usar o intervalo normal")
+        self.assertTrue(painel.placa["online"])
+
+    def test_cerebro_offline_e_reconferido_ate_voltar(self):
+        from jarvis.servidor import vigiar_cerebro
+        from jarvis.estado import Painel
+
+        painel = Painel()
+        painel.cerebro["online"] = False
+        tentativas = []
+
+        class AgenteFalso:
+            painel = None
+
+            async def verificar_cerebro(self):
+                tentativas.append(1)
+                if len(tentativas) >= 3:
+                    painel.cerebro["online"] = True
+                    raise asyncio.CancelledError
+                return False
+
+        async def tudo():
+            import jarvis.servidor as mod
+            original = mod.asyncio.sleep
+
+            async def rapido(_s):
+                await original(0)
+            mod.asyncio.sleep = rapido
+            try:
+                await vigiar_cerebro(AgenteFalso(), painel)
+            except asyncio.CancelledError:
+                pass
+            finally:
+                mod.asyncio.sleep = original
+        asyncio.run(tudo())
+        self.assertEqual(len(tentativas), 3, "tem que insistir até voltar")
+
+    def test_cerebro_online_nao_e_ficado_conferindo(self):
+        from jarvis.servidor import vigiar_cerebro
+        from jarvis.estado import Painel
+
+        painel = Painel()
+        tentativas = []
+
+        class AgenteFalso:
+            async def verificar_cerebro(self):
+                tentativas.append(1)
+                return True
+
+        async def tudo():
+            import jarvis.servidor as mod
+            original = mod.asyncio.sleep
+            voltas = []
+
+            async def contar(s):
+                if s:
+                    voltas.append(1)
+                if len(voltas) >= 3:
+                    raise asyncio.CancelledError
+                await original(0)
+            mod.asyncio.sleep = contar
+            try:
+                await vigiar_cerebro(AgenteFalso(), painel)
+            except asyncio.CancelledError:
+                pass
+            finally:
+                mod.asyncio.sleep = original
+        asyncio.run(tudo())
+        self.assertEqual(tentativas, [], "cérebro no ar não precisa de checagem")
+
+
+class MicrofoneQueVoltaTests(unittest.TestCase):
+    def test_capturar_religa_depois_de_cair(self):
+        """Microfone some ao suspender o Windows ou ao trocar de fone.
+        Sem religar sozinho, o JARVIS fica surdo até alguém reiniciar."""
+        import time as t
+        from jarvis.ouvinte import Ouvinte
+
+        o = Ouvinte(lambda *a: None)
+        aberturas = []
+
+        def abrir_que_cai():
+            aberturas.append(1)
+            o.erro = "driver sumiu"
+            if len(aberturas) >= 3:
+                o.parar.set()
+        o._abrir_microfone = abrir_que_cai
+        dormidas = []
+        original = t.sleep
+        try:
+            import jarvis.ouvinte as mod
+            mod.time.sleep = lambda s: dormidas.append(s)
+            o._capturar()
+        finally:
+            mod.time.sleep = original
+        self.assertEqual(len(aberturas), 3, "tinha que tentar de novo")
+        self.assertEqual(dormidas, sorted(dormidas), "a espera tem que crescer")
+        self.assertGreater(o.estado["reconexoes"], 0)

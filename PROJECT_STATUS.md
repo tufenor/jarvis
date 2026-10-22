@@ -577,3 +577,50 @@ Resultado cru em `docs/BRAINSTORM_GPT.md`; minha leitura e a ordem recomendada e
 recuperação automática e fala do ambiente virando pedido. A melhor ideia nova:
 atalhos que nascem do uso (o JARVIS percebe sequências repetidas de ferramentas
 já aprovadas e oferece salvar como rotina, sem nunca executar sozinho).
+
+## Os 3 buracos fechados: login, subir sozinho e recuperação (21/10/2026)
+
+### 1. Login no painel
+`jarvis/acesso.py` + um middleware que protege TODAS as rotas de uma vez (rota nova
+nasce protegida; ninguém precisa lembrar de marcar cada uma).
+- 127.0.0.1 entra sem senha: é a própria janela do JARVIS. Quem já está na máquina
+  tem tudo mesmo.
+- Qualquer outro endereço precisa de senha. Senha guardada como scrypt com sal; o
+  texto nunca toca o disco. Sessão é cookie assinado (HMAC) com validade de 30 dias,
+  HttpOnly, sem estado no servidor.
+- **FAIL-CLOSED:** sem senha definida, acesso de fora é RECUSADO, não liberado.
+- O WebSocket tem trava própria: middleware HTTP não o enxerga, e por ele passam
+  todos os sensores.
+- `/api/saude` é a única rota aberta, e só responde {"ok": true}.
+- Definir: `python -m jarvis --senha` (getpass, nunca ecoa).
+- Tentativa recusada vai para o log do painel, com o IP.
+- TESTADO DE VERDADE pela rede (192.168.0.6): sem senha → painel 303, API 401,
+  saúde 200; senha errada → 401; senha certa → 200, cookie HttpOnly, painel abre.
+  De 127.0.0.1 → tudo 200 sem senha.
+
+### 2. Subir sozinho com o Windows
+`scripts/INSTALAR_NA_INICIALIZACAO.bat` copia `scripts/jarvis_oculto.vbs` para a
+pasta Inicializar (não exige admin). O .vbs espera 25 s antes de abrir: rede e áudio
+costumam demorar a subir depois do login. `REMOVER_DA_INICIALIZACAO.bat` desfaz.
+NÃO TESTADO: um boot de verdade do Windows.
+
+### 3. Recuperação
+- **Microfone:** `_capturar` virou laço que religa sozinho (1, 2, 5, 10, 20, 30 s).
+  Antes, microfone que caía (suspensão, troca de fone, driver) deixava o JARVIS
+  surdo até reiniciar. Conta `reconexoes` no diagnóstico.
+- **Placa:** espera crescente quando cai (3→60 s) em vez de martelar de 3 em 3 s uma
+  placa travada; depois de 3 falhas, abre conexão HTTP nova (conexão pendurada não
+  se cura sozinha). Quando volta, o ritmo normal volta junto.
+- **Cérebro:** `vigiar_cerebro` reconfere sozinho quando está offline (10→120 s).
+  Antes, queda da API deixava o JARVIS dizendo "estou sem cérebro" até alguém falar
+  com ele de novo.
+
+### Um erro silencioso que virou teste
+Um erro de sintaxe em `jarvis/__main__.py` derrubou o app SEM deixar nada no log: o
+registro de quedas só liga dentro de `main()`, que nunca rodou. Os 200 testes
+passavam, porque nenhum importava aquele arquivo. `tests/test_compila.py` agora
+compila todo .py do projeto, importa todo módulo de `jarvis/` e confere que toda
+skill tem `criar()`.
+
+- 204 testes passando (19 novos).
+- A senha de teste foi REMOVIDA: o usuário define a dele com `python -m jarvis --senha`.

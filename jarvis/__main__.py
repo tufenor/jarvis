@@ -59,6 +59,27 @@ def registrar_quedas():
     sys.excepthook = lambda t, v, tb: logging.critical("queda", exc_info=(t, v, tb))
 
 
+def definir_senha_do_painel():
+    """Pergunta a senha sem ecoar e guarda só o hash."""
+    import getpass
+    from .acesso import ARQUIVO, definir_senha
+    print("Senha para abrir o painel do JARVIS fora deste PC.")
+    print("De dentro do PC (a janela do JARVIS) nunca é pedida senha.\n")
+    while True:
+        senha = getpass.getpass("Senha nova: ")
+        if senha != getpass.getpass("Repita: "):
+            print("  as duas não bateram, tente de novo\n")
+            continue
+        try:
+            definir_senha(senha)
+        except ValueError as exc:
+            print(f"  {exc}\n")
+            continue
+        print(f"\nPronto. Guardado em {ARQUIVO} (fora do git).")
+        print("Reinicie o JARVIS para a senha valer.")
+        return
+
+
 def _nomes_de_skills():
     """Nomes das skills instaladas, para entrarem no vocabulário do Whisper."""
     pasta = os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))), "skills")
@@ -72,7 +93,13 @@ def main():
     registrar_quedas()
     parser = argparse.ArgumentParser(prog="jarvis")
     parser.add_argument("--servidor", action="store_true", help="sem janela, sem microfone e sem voz")
+    parser.add_argument("--senha", action="store_true",
+                        help="define a senha de acesso ao painel de fora deste PC")
     args = parser.parse_args()
+
+    if args.senha:
+        definir_senha_do_painel()
+        return
 
     config = carregar()
     porta = config["porta"]
