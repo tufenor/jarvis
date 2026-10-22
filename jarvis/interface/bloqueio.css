@@ -257,6 +257,18 @@ body[data-estado="denied"] .mensagem { color: var(--pink); } body[data-estado="g
   .bottom-readout span:last-child { display: none; }
 }
 
+@media (max-height: 800px) and (min-width: 701px) {
+  .topbar { height: 60px; }
+  .lock-layout { min-height: calc(100vh - 60px); padding-top: 16px; padding-bottom: 13px; }
+  .core-stage { width: 340px; height: 181px; margin-top: -2px; margin-bottom: -17px; transform: scale(.8) translate3d(var(--px), var(--py), 0); }
+  .title-block { margin-top: -4px; }
+  .access-card { margin-top: 14px; padding-top: 13px; padding-bottom: 12px; }
+  .voice-meter { margin-top: 11px; padding-top: 8px; padding-bottom: 8px; }
+  .prompt { margin-top: 12px; margin-bottom: 10px; }
+  .code-field { height: 42px; margin-top: 8px; }
+  .bottom-readout { padding-top: 10px; }
+}
+
 @media (prefers-reduced-motion: reduce) {
   *, *:before, *:after { animation-duration: .001ms !important; animation-iteration-count: 1 !important; scroll-behavior: auto !important; }
 }
