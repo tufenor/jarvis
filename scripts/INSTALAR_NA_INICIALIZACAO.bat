@@ -1,23 +1,20 @@
 @echo off
-rem Faz o JARVIS abrir sozinho quando o Windows liga.
-rem Sem blocos entre parenteses: eles quebram .bat (regra do projeto).
+rem Configura o launcher rapido do JARVIS e o inicio do ChatGPT.
+rem O launcher usa um atalho com icone e nao espera 25 segundos.
 cd /d C:\JARVIS
 title JARVIS - instalar na inicializacao
-set ALVO=%APPDATA%\Microsoft\Windows\Start Menu\Programs\Startup\JARVIS.vbs
 if not exist .venv\Scripts\pythonw.exe goto sem_venv
-copy /Y "C:\JARVIS\scripts\jarvis_oculto.vbs" "%APPDATA%\Microsoft\Windows\Start Menu\Programs\Startup\JARVIS.vbs" >nul
+powershell.exe -NoProfile -ExecutionPolicy Bypass -File "C:\JARVIS\scripts\configurar_inicio_rapido.ps1"
 if errorlevel 1 goto falhou
 echo.
-echo PRONTO. O JARVIS vai abrir sozinho no proximo login do Windows.
-echo Para desfazer, rode REMOVER_DA_INICIALIZACAO.bat
+echo PRONTO. O JARVIS vai abrir rapidamente no proximo login do Windows.
+echo O Ctrl+Alt+Del continua disponivel para recuperacao.
 echo.
-echo Abrindo agora para conferir...
-start "" wscript.exe "C:\JARVIS\scripts\jarvis_oculto.vbs"
 goto fim
 :sem_venv
 echo ERRO: nao achei C:\JARVIS\.venv\Scripts\pythonw.exe
 goto fim
 :falhou
-echo ERRO: nao consegui copiar para a pasta Inicializar.
+echo ERRO: nao consegui configurar os atalhos de inicializacao.
 :fim
 pause

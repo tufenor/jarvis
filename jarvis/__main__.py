@@ -116,6 +116,71 @@ def _nomes_de_skills():
         return []
 
 
+def inicializar_audio_em_background(config, app):
+    """Carrega voz e microfone depois que o overlay já pode aparecer.
+
+    O bloqueio pós-login não depende do modelo de voz para ser desenhado nem
+    para aceitar o código local. Assim, uma inicialização lenta do Whisper,
+    Piper ou do dispositivo de áudio não deixa o Windows sem a tela do JARVIS.
+    Quando os objetos ficam prontos, eles são ligados ao agente dentro do loop
+    do servidor.
+    """
+    def carregar_audio():
+        import logging
+
+        try:
+            from .fala import Fala
+            from .ouvinte import Ouvinte, montar_dica
+
+            v = config["voz"]
+            voz = Fala(v["modelo"], velocidade=v["velocidade"], efeito=v["efeito"],
+                       gravidade=v.get("gravidade", 1.0))
+            m = config["microfone"]
+            ouvinte = Ouvinte(
+                ao_texto=lambda *a: None, microfone=m["nome"], modelo=m["whisper"],
+                beam=m.get("beam", 5),
+                dica=montar_dica(config.get("programas", {}), _nomes_de_skills()),
+                confianca_minima=m.get("confianca_minima", -1.0),
+            )
+            try:
+                from .locutores import Locutores
+                cv = config.get("vozes", {})
+                ouvinte.locutores = Locutores(limiar=cv.get("limiar", 0.55))
+                ouvinte.eco.razao = cv.get("razao_interrupcao", 1.6)
+            except Exception as exc:
+                # Sem o modelo de voz, o código local continua disponível.
+                logging.warning("reconhecimento de voz desligado: %s", exc)
+            if config.get("ambiente", {}).get("ignorar_audio_do_pc", True):
+                from .ambiente import AudioDoPC, FiltroDeOrigem
+                audio_do_pc = AudioDoPC()
+                audio_do_pc.iniciar()
+                ouvinte.filtro_origem = FiltroDeOrigem(audio_do_pc)
+        except Exception:
+            logging.exception("voz e microfone não puderam ser carregados")
+            return
+
+        agente = app.state.agente
+        limite = time.monotonic() + 60
+        while getattr(agente, "loop", None) is None and time.monotonic() < limite:
+            time.sleep(0.1)
+        loop = getattr(agente, "loop", None)
+        if loop is None or not hasattr(agente, "ligar_voz"):
+            logging.warning("voz pronta, mas o loop do agente não está disponível")
+            return
+
+        def conectar():
+            agente.voz = voz
+            agente.ouvinte = ouvinte
+            agente.locutores = getattr(ouvinte, "locutores", None)
+            app.state.painel.recursos.update(voz=True, microfone=True)
+            agente.ligar_voz(loop)
+            app.state.painel.registrar("sistema", "Voz e microfone prontos")
+
+        loop.call_soon_threadsafe(conectar)
+
+    threading.Thread(target=carregar_audio, name="carregar-audio", daemon=True).start()
+
+
 def main():
     registrar_quedas()
     parser = argparse.ArgumentParser(prog="jarvis")
@@ -145,41 +210,14 @@ def main():
         uvicorn.run(criar_app(config), host=config["host"], port=porta, log_level="warning")
         return
 
-    from .fala import Fala
     from .janela import Janela
-    from .ouvinte import Ouvinte
-
-    print("Carregando voz e microfone...")
-    v = config["voz"]
-    voz = Fala(v["modelo"], velocidade=v["velocidade"], efeito=v["efeito"],
-               gravidade=v.get("gravidade", 1.0))
-    m = config["microfone"]
-    from .ouvinte import montar_dica
-    ouvinte = Ouvinte(
-        ao_texto=lambda *a: None, microfone=m["nome"], modelo=m["whisper"],
-        beam=m.get("beam", 5),
-        dica=montar_dica(config.get("programas", {}), _nomes_de_skills()),
-        confianca_minima=m.get("confianca_minima", -1.0),
-    )
-    try:
-        from .locutores import Locutores
-        cv = config.get("vozes", {})
-        ouvinte.locutores = Locutores(limiar=cv.get("limiar", 0.55))
-        ouvinte.eco.razao = cv.get("razao_interrupcao", 1.6)
-    except Exception as exc:
-        # Sem o modelo de voz o JARVIS funciona, só não reconhece pessoas nem é interrompido.
-        import logging
-        logging.warning("reconhecimento de voz desligado: %s", exc)
-    if config.get("ambiente", {}).get("ignorar_audio_do_pc", True):
-        from .ambiente import AudioDoPC, FiltroDeOrigem
-        audio_do_pc = AudioDoPC()
-        audio_do_pc.iniciar()
-        ouvinte.filtro_origem = FiltroDeOrigem(audio_do_pc)
     config_janela = dict(config.get("janela", {}))
     config_janela["bloqueio_pos_login"] = config.get("bloqueio_pos_login", {})
     janela = Janela(config_janela)
 
-    app = criar_app(config, voz=voz, ouvinte=ouvinte, janela=janela)
+    # O servidor e o overlay sobem sem esperar modelos de voz. O carregamento
+    # de Piper/Whisper continua em paralelo e liga o microfone quando terminar.
+    app = criar_app(config, voz=None, ouvinte=None, janela=janela)
     servidor = uvicorn.Server(uvicorn.Config(app, host=config["host"], port=porta, log_level="warning"))
     threading.Thread(target=servidor.run, name="servidor", daemon=True).start()
     if not esperar_porta(porta):
@@ -197,6 +235,7 @@ def main():
         janela.criar(url)
         # Mover antes de a janela existir na tela não tem efeito: espera o "shown".
         janela.janela.events.shown += lambda: janela.ir_para(janela.tela_repouso)
+    inicializar_audio_em_background(config, app)
     webview.start()
     # Janela fechada = aplicativo encerrado (as threads de áudio são daemon).
     import logging

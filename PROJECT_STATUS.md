@@ -797,3 +797,35 @@ registro anterior de uma dessas skills ter sido aplicada especificamente à
 tela de bloqueio do JARVIS; a conexão Canva está instalada, enquanto Figma,
 Product Design e MagicPath foram encontrados como disponíveis, mas não foram
 necessários para esta implementação local.
+
+## Inicialização rápida, ChatGPT e ajuste de voz (22/10/2026)
+
+O início pós-login foi convertido para atalhos `.lnk` em vez do launcher VBS
+com espera de 25 segundos. `scripts\configurar_inicio_rapido.ps1` cria o
+atalho do JARVIS apontando para o `pythonw.exe` do `.venv`, usa
+`assets\jarvis.ico` e remove somente o launcher antigo duplicado. O mesmo
+script cria o atalho do ChatGPT na inicialização do usuário pelo AUMID da
+instalação local. Ctrl+Alt+Del continua disponível como recuperação do
+Windows; nenhum gancho global foi instalado.
+
+O overlay é criado antes do carregamento de Piper, Whisper e do microfone.
+Esses recursos passam a ser ligados em uma thread de fundo, para que a tela
+de bloqueio e o código local apareçam sem esperar os modelos de áudio.
+
+No diagnóstico da execução atual, `/api/diagnostico` mostrou o microfone
+Realtek aberto, Whisper pronto na CUDA e o locutor cadastrado identificado
+como `Gabriel`. A última fala foi transcrita como “Obrigado, Tela.”, então a
+voz chegou ao sistema, mas não bateu na frase fixa. A frase “Jarvis, liberar
+tela” foi acrescentada ao prompt local do Whisper para reduzir essa troca;
+continua exigida a voz cadastrada e o código local permanece como fallback.
+
+Validação concluída:
+
+- 218 testes unitários passando;
+- `compileall` sem erros;
+- sintaxe do PowerShell de inicialização conferida;
+- atalhos JARVIS/ChatGPT conferidos com alvo, diretório e ícone;
+- `git diff --check` sem falhas.
+
+Ainda falta validar o desbloqueio por voz depois de reiniciar o processo com o
+novo prompt. O desbloqueio pelo código local já foi testado e está funcionando.

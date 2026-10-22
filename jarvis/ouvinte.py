@@ -43,7 +43,8 @@ DICA_BASE = (
     "Jarvis, aumenta o volume. Jarvis, procura o arquivo do contrato. "
     "Jarvis, o que tenho na agenda hoje? Jarvis, muda de tela. "
     "Jarvis, toca uma música. Jarvis, suspende o computador. "
-    "Jarvis, quais skills você tem? Jarvis, abre o Drive."
+    "Jarvis, quais skills você tem? Jarvis, abre o Drive. "
+    "Frase de liberação: Jarvis, liberar tela."
 )
 LIMITE_DICA = 900   # o initial_prompt do Whisper é curto; passar disso corta no meio
 
