@@ -53,6 +53,12 @@
   "conversa": {
     "aberta_s": 12
   },
+  "boas_vindas": {
+    "ativar": true,
+    "atraso_s": 8,
+    "esperar_voz_s": 60,
+    "timeout_s": 5
+  },
   "vozes": {
     "limiar": 0.55,
     "razao_interrupcao": 1.6

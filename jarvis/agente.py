@@ -22,6 +22,7 @@ VALIDADE_CONFIRMACAO_S = 60
 CONVERSA_ESQUECE_APOS_S = 300
 
 PALAVRAS_SIM = {"sim", "confirmo", "confirma", "confirmado", "pode", "claro", "isso", "manda", "positivo", "ok"}
+PALAVRAS_NAO = {"nao", "nem", "negativo", "nunca"}
 
 NAO_ENTENDI = "Não entendi o pedido com segurança. Pode repetir de outro jeito?"
 
@@ -108,6 +109,18 @@ def eh_confirmacao(texto):
     return palavras[0] in PALAVRAS_SIM
 
 
+def resposta_sim_nao(texto):
+    """Interpreta uma resposta curta sem mandar uma pergunta binária ao cérebro."""
+    palavras = sem_acento(texto.lower()).replace(",", " ").replace(".", " ").split()
+    if not palavras:
+        return None
+    if any(palavra in PALAVRAS_NAO for palavra in palavras):
+        return False
+    if any(palavra in PALAVRAS_SIM or palavra in {"quero", "aceito"} for palavra in palavras):
+        return True
+    return None
+
+
 class Agente(AgenteSimulado):
     def __init__(self, painel, cerebro, ferramentas, voz=None, ouvinte=None, janela=None,
                  conversa_s=CONVERSA_ABERTA_S, skills=None, exigir_voz_conhecida=False):
@@ -130,6 +143,7 @@ class Agente(AgenteSimulado):
         self.conversa = None
         self.falante_atual = None
         self.cadastro = None
+        self.pergunta_ativa = None
         self.ultima_atividade = time.monotonic()
         # Nome da ferramenta em execução. Enquanto houver uma, um pedido novo
         # NÃO cancela: uma instalação morta no meio deixa o PC em meio-termo.
@@ -199,6 +213,13 @@ class Agente(AgenteSimulado):
 
     async def ao_ouvir(self, texto, audio=None, falante=None):
         from .ouvinte import separar_chamado
+        # Fluxos locais (por exemplo a pergunta de boas-vindas) aceitam apenas
+        # sim/não e não exigem a palavra "Jarvis". Fala que não é resposta
+        # binária fica fora do agente e o temporizador continua correndo.
+        if self.pergunta_ativa and not self.pergunta_ativa.done():
+            if resposta_sim_nao(texto) is not None:
+                self.pergunta_ativa.set_result(texto.strip())
+            return
         chamou, pedido = separar_chamado(texto)
         if self.executando and not CANCELAR.search(sem_acento(texto.lower())):
             # Ocupado: ignora o que chegou em vez de matar a ação pela metade.
@@ -339,10 +360,37 @@ class Agente(AgenteSimulado):
             self.voz.parar()
         self.conversa = None
         self.cadastro = None
+        if self.pergunta_ativa and not self.pergunta_ativa.done():
+            self.pergunta_ativa.cancel()
+        self.pergunta_ativa = None
         if self.pendente:
             self.cerebro.desfazer(self.pendente["marca"])
             self.pendente = None
         await super().cancelar()
+
+    async def perguntar_sim_nao(self, pergunta, timeout_s=5):
+        """Fala uma pergunta curta e espera sim/não sem consultar o cérebro.
+
+        É usado apenas por rotinas locais iniciadas pelo próprio aplicativo.
+        A resposta não é senha, não é gravada e expira automaticamente.
+        """
+        if not self.voz or not self.ouvinte or self.loop is None:
+            return None
+        if self.pergunta_ativa is not None:
+            return None
+        futuro = self.loop.create_future()
+        self.pergunta_ativa = futuro
+        self.painel.registrar("sistema", f"Pergunta local: {pergunta}")
+        try:
+            await self._responder(pergunta, detalhe_final="aguardando resposta")
+            try:
+                return await asyncio.wait_for(futuro, timeout=float(timeout_s))
+            except asyncio.TimeoutError:
+                self.painel.registrar("sistema", "Pergunta local expirou sem resposta")
+                return None
+        finally:
+            if self.pergunta_ativa is futuro:
+                self.pergunta_ativa = None
 
     async def _escutar(self):
         # Botão MIC = o mesmo que dizer "Jarvis" sozinho.

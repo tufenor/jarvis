@@ -673,3 +673,33 @@ Medido: faber 152 Hz, cadu 136 Hz, jeff 148 Hz. Novo padrão: **cadu com
 gravidade 0,93 = 125 Hz**. Amostras em `amostras_voz/` (1 a 4) para o usuário escolher.
 
 - 212 testes passando (8 novos).
+
+## Integração pós-login do Windows e boas-vindas de música (22/10/2026)
+
+O JARVIS continua sendo uma aplicação desktop local: `pythonw -m jarvis` abre a
+janela pywebview, mantém o microfone e usa Piper para falar. A inicialização
+estava quebrada: o registro apontava para `dist\\JARVIS\\JARVIS.exe`, que não
+existe, e o atalho apontava para `start_fullscreen.bat`, que também não existe.
+Removi os dois lançadores quebrados e instalei `Startup\\JARVIS.vbs`, que usa o
+ambiente virtual atual e espera a rede/áudio depois do login.
+
+Foi implementado o fluxo local opcional de boas-vindas:
+
+- pergunta “Quer escutar uma música?”;
+- com “sim”, abre o YouTube e pergunta se deve continuar o último vídeo;
+- com “sim”, lê apenas a cópia temporária do histórico SQLite local de Chrome,
+  Edge ou Brave e abre o último vídeo do YouTube;
+- com “não” ou cinco segundos sem resposta, escolhe uma entrada recente do
+  histórico que pareça música e a abre;
+- sem histórico, fala o motivo e não inventa uma URL.
+
+O histórico não é enviado para a rede nem salvo pelo JARVIS. A resposta da
+pergunta expira em cinco segundos e não passa pelo cérebro/API. A senha do
+Windows não foi capturada nem digitada por voz: a tela de escolha de usuário é
+o secure desktop e exige Windows Hello/PIN ou a entrada normal do Windows. Um
+aplicativo comum só pode iniciar depois do login.
+
+A rotina fica em `jarvis/entretenimento.py` e `jarvis/historico.py`; as ações
+“continuar último vídeo” e “tocar música do histórico” também estão disponíveis
+na skill do YouTube. A validação física do microfone, da fala humana e do boot
+completo do Windows ainda precisa ser feita no próximo login.

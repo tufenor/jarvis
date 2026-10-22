@@ -156,6 +156,13 @@ def criar_app(config, placa=None, iniciar_vigias=True, cerebro=None, abrir=None,
             if isinstance(agente, Agente):
                 tarefas.append(asyncio.create_task(agente.preparar_cerebro()))
                 agente.ligar_voz(asyncio.get_running_loop())
+                boas_vindas = config.get("boas_vindas", {})
+                if boas_vindas.get("ativar", False) and agente.voz and agente.ouvinte:
+                    from .entretenimento import executar as executar_boas_vindas
+                    from .ferramentas import _abrir_padrao
+                    tarefas.append(asyncio.create_task(
+                        executar_boas_vindas(agente, _abrir_padrao, boas_vindas)
+                    ))
                 if janela:
                     tarefas.append(asyncio.create_task(
                         vigiar_janela(agente, config.get("janela", {}).get("repouso_apos_s", 60))))
