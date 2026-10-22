@@ -768,3 +768,32 @@ uma imitação; o código local é o fallback. O overlay é uma proteção da se
 do JARVIS, não o secure desktop do Windows: atalhos do sistema, Ctrl+Alt+Del,
 encerramento do processo ou outra conta administrativa continuam sendo
 mecanismos de recuperação do Windows.
+
+## Refinamento visual cyberpunk da tela de bloqueio (22/10/2026)
+
+A tela pós-login recebeu uma composição visual completa em
+`jarvis\interface\bloqueio.html` e `jarvis\interface\bloqueio.css`. O layout
+agora tem núcleo orbital animado, partículas conectadas, grade em perspectiva,
+scanlines discretas, telemetria lateral, protocolo de autenticação, medidor de
+voz, canal numérico e estados de preview, validação, erro e liberação. O CSS
+usa tokens locais, não depende de fonte ou CDN externo e inclui breakpoint para
+telas menores e `prefers-reduced-motion`.
+
+Também foi corrigida a abertura direta por `file://`: a página troca para o CSS
+relativo e mostra um estado explícito de pré-visualização, sem tentar chamar a
+API local fora do servidor JARVIS.
+
+Validação concluída:
+
+- prévia visual aberta em servidor local, com o núcleo, HUD, partículas e campo
+  de código renderizados;
+- CSS servido por `http://127.0.0.1:8765/interface/bloqueio.css` com HTTP 200;
+- 218 testes unitários passando;
+- `compileall` sem erros e `git diff --check` sem falhas.
+
+As skills consultadas para o refinamento foram crítica visual, sistema de
+design, acessibilidade, motion design e computer-use/inspeção visual. Não há
+registro anterior de uma dessas skills ter sido aplicada especificamente à
+tela de bloqueio do JARVIS; a conexão Canva está instalada, enquanto Figma,
+Product Design e MagicPath foram encontrados como disponíveis, mas não foram
+necessários para esta implementação local.
