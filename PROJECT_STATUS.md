@@ -829,3 +829,32 @@ Validação concluída:
 
 Ainda falta validar o desbloqueio por voz depois de reiniciar o processo com o
 novo prompt. O desbloqueio pelo código local já foi testado e está funcionando.
+
+## Multi-microfone e cancelamento de áudio de saídas (22/10/2026)
+
+O capturador de voz agora aceita várias entradas simultâneas. O modo automático
+procura entradas físicas MME e descarta mapeadores, mixers virtuais, Steam
+Streaming, Stereo Mix e cabos virtuais. Cada microfone fica em um stream próprio;
+os blocos são comparados a cada 32 ms e o de melhor sinal é enviado ao VAD e ao
+Whisper, evitando cancelamento de fase causado por somar microfones distantes.
+O diagnóstico mantém a lista de entradas, as que estão ativas, erros de cada
+dispositivo e qual entrada forneceu o último bloco.
+
+Nesta máquina o `config.json` passou a usar o Realtek e o microfone da webcam
+Intelbras. O filtro exclui o microfone virtual do Steam. Um teste físico abriu
+os dois streams por dois segundos e recebeu 63 blocos de cada entrada.
+
+O cancelamento de áudio reproduzido também passou a monitorar várias saídas do
+Windows. A configuração atual acompanha os alto-falantes Realtek do notebook e
+o `Echo Dot-7S1`; o `FiltroDeOrigem` avalia cada loopback separadamente e só
+descarta um trecho quando uma das fontes explica o áudio captado. Os dois
+loopbacks abriram juntos no teste sem erro. Uma Alexa independente, que não
+aparece como saída de áudio do Windows, não fornece referência para cancelamento
+perfeito e continua sendo uma limitação física do sistema.
+
+Validação concluída:
+
+- 47 testes de voz passando, incluindo várias fontes de loopback;
+- captura física simultânea dos dois microfones confirmada;
+- loopback físico simultâneo do Realtek e do Echo Dot confirmado;
+- `compileall` e `git diff --check` sem falhas.

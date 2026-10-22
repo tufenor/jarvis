@@ -205,11 +205,20 @@ class Ouvinte:
     """
 
     def __init__(self, ao_texto, ao_nivel=None, microfone="Microphone (Realtek(R) Audio)",
-                 modelo="medium", dispositivo="cuda", beam=5, dica=None,
-                 confianca_minima=-1.0, sem_fala_maxima=0.7):
+                 microfones=None, automatico=False, modelo="medium", dispositivo="cuda",
+                 beam=5, dica=None, confianca_minima=-1.0, sem_fala_maxima=0.7):
         self.ao_texto = ao_texto
         self.ao_nivel = ao_nivel
-        self.nome_microfone = microfone
+        nomes = microfones if microfones is not None else microfone
+        if isinstance(nomes, str):
+            nomes = [nomes]
+        self.nomes_microfones = list(dict.fromkeys(
+            str(nome).strip() for nome in (nomes or []) if str(nome).strip()
+        ))
+        if not self.nomes_microfones:
+            self.nomes_microfones = ["Microphone (Realtek(R) Audio)"]
+        self.nome_microfone = self.nomes_microfones[0]
+        self.microfones_automaticos = bool(automatico)
         self.nome_modelo = modelo
         self.dispositivo = dispositivo
         self.beam = beam
@@ -219,6 +228,9 @@ class Ouvinte:
         self.confianca_minima = confianca_minima
         self.sem_fala_maxima = sem_fala_maxima
         self.blocos = queue.Queue(maxsize=400)
+        self.filas_microfones = {
+            nome: queue.Queue(maxsize=8) for nome in self.nomes_microfones
+        }
         self.trechos = queue.Queue(maxsize=8)
         # Ligado enquanto o JARVIS fala. O microfone continua ouvindo (para poder
         # ser interrompido); o eco da própria voz é filtrado pelo DetectorEco.
@@ -233,13 +245,72 @@ class Ouvinte:
         self.estado = {"microfone": "parado", "whisper": "parado", "trechos": 0,
                        "transcricoes": 0, "ultimo_texto": "", "ultimo_tempo_s": None,
                        "descartados_do_pc": 0, "descartados_sem_confianca": 0,
-                       "ultima_confianca": None, "reconexoes": 0}
+                       "ultima_confianca": None, "reconexoes": 0,
+                       "microfones": list(self.nomes_microfones),
+                       "microfones_ativos": [], "erros_microfones": {},
+                       "ultimo_microfone": None, "blocos_por_microfone": {},
+                       "fontes_cancelamento": [], "fontes_cancelamento_ativas": []}
 
     # ---- controle ----------------------------------------------------------
 
     def iniciar(self):
+        self._preparar_microfones()
         threading.Thread(target=self._transcrever, name="whisper", daemon=True).start()
-        threading.Thread(target=self._capturar, name="microfone", daemon=True).start()
+        threading.Thread(target=self._segmentar_continuamente, name="vad", daemon=True).start()
+        if len(self.nomes_microfones) == 1:
+            # Mantém o caminho antigo para uma única entrada e para a
+            # reconexão já coberta pelos testes.
+            threading.Thread(target=self._capturar, name="microfone", daemon=True).start()
+        else:
+            threading.Thread(target=self._misturar_blocos, name="misturador-microfones", daemon=True).start()
+            for nome in self.nomes_microfones:
+                threading.Thread(
+                    target=self._capturar_fonte, args=(nome,),
+                    name="microfone-" + str(len(nome)), daemon=True,
+                ).start()
+
+    @staticmethod
+    def _parece_microfone_fisico(nome):
+        """Evita capturar mixers virtuais como se fossem microfones reais."""
+        nome = str(nome).lower()
+        return not any(palavra in nome for palavra in (
+            "steam streaming", "voicemeeter", "virtual", "cable", "stereo mix",
+            "what u hear", "mapper", "mapeador", "wave",
+        ))
+
+    def _preparar_microfones(self):
+        """Descobre entradas físicas MME quando o modo automático está ativo."""
+        if not self.microfones_automaticos:
+            return
+        try:
+            import sounddevice as sd
+            nomes = []
+            for dispositivo in sd.query_devices():
+                if (dispositivo["hostapi"] == 0
+                        and dispositivo["max_input_channels"] > 0
+                        and self._parece_microfone_fisico(dispositivo["name"])):
+                    nome = str(dispositivo["name"])
+                    if nome not in nomes:
+                        nomes.append(nome)
+            if nomes:
+                self.nomes_microfones = nomes
+                self.nome_microfone = nomes[0]
+                self.filas_microfones = {
+                    nome: queue.Queue(maxsize=8) for nome in nomes
+                }
+                self.estado["microfones"] = list(nomes)
+        except Exception as exc:
+            self.estado["erros_microfones"]["descoberta"] = f"{type(exc).__name__}: {exc}"
+
+    def _segmentar_continuamente(self):
+        try:
+            vad = VAD()
+            self.estado["vad"] = "pronto"
+        except Exception as exc:
+            self.erro = f"VAD: {type(exc).__name__}: {exc}"
+            self.estado["vad"] = "erro: " + self.erro
+            return
+        self._segmentar(vad)
 
     def silenciar(self, ligado):
         """ligado=True enquanto o JARVIS fala."""
@@ -253,10 +324,12 @@ class Ouvinte:
 
     # ---- captura + VAD ----------------------------------------------------------
 
-    def _achar_microfone(self, sd):
+    def _achar_microfone(self, sd, nome=None):
         # MME (hostapi 0) converte para 16 kHz sozinho; as outras APIs exigem a taxa nativa.
+        nome = nome or self.nome_microfone
         for i, d in enumerate(sd.query_devices()):
-            if d["max_input_channels"] > 0 and d["hostapi"] == 0 and d["name"].startswith(self.nome_microfone[:20]):
+            if (d["max_input_channels"] > 0 and d["hostapi"] == 0
+                    and (d["name"] == nome or d["name"].startswith(nome[:20]))):
                 return i
         return None
 
@@ -275,31 +348,105 @@ class Ouvinte:
             self.estado["reconexoes"] += 1
             time.sleep(espera)
 
-    def _abrir_microfone(self):
+    def _capturar_fonte(self, nome):
+        """Mantém uma entrada específica aberta no modo multi-microfone."""
+        fila = self.filas_microfones[nome]
+        tentativa = 0
+        while not self.parar.is_set():
+            antes = self.estado["blocos_por_microfone"].get(nome, 0)
+            self._abrir_microfone(nome, fila)
+            if self.parar.is_set():
+                return
+            chegou = self.estado["blocos_por_microfone"].get(nome, 0) > antes
+            tentativa = 0 if chegou else tentativa + 1
+            espera = ESPERA_RECONEXAO_S[min(tentativa, len(ESPERA_RECONEXAO_S) - 1)]
+            self.estado["reconexoes"] += 1
+            time.sleep(espera)
+
+    def _marcar_fonte(self, nome, ativa, erro=None):
+        ativos = set(self.estado.get("microfones_ativos", []))
+        if ativa:
+            ativos.add(nome)
+        else:
+            ativos.discard(nome)
+        self.estado["microfones_ativos"] = sorted(ativos)
+        total = len(self.nomes_microfones)
+        self.estado["microfone"] = f"aberto ({len(ativos)}/{total})"
+        if erro:
+            self.estado["erros_microfones"][nome] = erro
+
+    def _abrir_microfone(self, nome=None, fila=None):
         import sounddevice as sd
+        nome = nome or self.nome_microfone
+        fila = fila or self.blocos
         try:
-            vad = VAD()
-            dispositivo = self._achar_microfone(sd)
-            self.estado["microfone"] = f"aberto ({sd.query_devices(dispositivo)['name'] if dispositivo is not None else 'padrão'})"
+            dispositivo = self._achar_microfone(sd, nome)
+            if dispositivo is None:
+                raise RuntimeError(f"microfone não encontrado: {nome}")
+            self._marcar_fonte(nome, True)
 
             def receber(indata, frames, tempo, status):
                 try:
-                    self.blocos.put_nowait(indata[:, 0].copy())
+                    fila.put_nowait(indata[:, 0].copy())
+                    contagem = self.estado["blocos_por_microfone"]
+                    contagem[nome] = contagem.get(nome, 0) + 1
                 except queue.Full:
                     pass  # transcrição atrasada: melhor perder áudio que travar a captura
 
             with sd.InputStream(samplerate=SR, blocksize=BLOCO, channels=1, dtype="float32",
                                 device=dispositivo, callback=receber):
-                self._segmentar(vad)
+                while not self.parar.is_set():
+                    time.sleep(0.2)
         except Exception as exc:  # microfone sumiu, driver recusou etc.
             self.erro = f"{type(exc).__name__}: {exc}"
             self.estado["microfone"] = "erro: " + self.erro
+            self._marcar_fonte(nome, False, self.erro)
+
+    def _misturar_blocos(self):
+        """Usa todas as entradas, escolhendo o bloco com melhor sinal.
+
+        Misturar amostras cruas de microfones separados pode cancelar a fala por
+        causa do atraso acústico entre eles. Cada entrada continua aberta e é
+        considerada a cada bloco de 32 ms; o trecho com maior energia típica é
+        encaminhado ao VAD, evitando essa soma destrutiva.
+        """
+        while not self.parar.is_set():
+            candidatos = []
+            for nome, fila in self.filas_microfones.items():
+                bloco = None
+                try:
+                    bloco = fila.get(timeout=0.04 if not candidatos else 0)
+                    while True:
+                        bloco = fila.get_nowait()
+                except queue.Empty:
+                    pass
+                if bloco is not None:
+                    candidatos.append((nome, bloco))
+            if not candidatos:
+                continue
+            if len(candidatos) == 1:
+                nome, combinado = candidatos[0]
+            else:
+                nome, combinado = max(candidatos, key=lambda item: energia_tipica(item[1]))
+            self.estado["ultimo_microfone"] = nome
+            try:
+                self.blocos.put_nowait(combinado)
+            except queue.Full:
+                pass
 
     def _do_proprio_pc(self, audio, inicio):
         if not self.filtro_origem:
             return False
         try:
-            return self.filtro_origem.veio_do_pc(audio, inicio)
+            veio = self.filtro_origem.veio_do_pc(audio, inicio)
+            referencia = self.filtro_origem.audio_do_pc
+            self.estado["fontes_cancelamento"] = list(
+                getattr(referencia, "nomes_fontes", [])
+            )
+            self.estado["fontes_cancelamento_ativas"] = list(
+                getattr(referencia, "fontes_ativas", [])
+            )
+            return veio
         except Exception:
             # Na dúvida, deixa passar: perder um pedido é pior que gastar uma transcrição.
             return False

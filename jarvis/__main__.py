@@ -137,7 +137,9 @@ def inicializar_audio_em_background(config, app):
                        gravidade=v.get("gravidade", 1.0))
             m = config["microfone"]
             ouvinte = Ouvinte(
-                ao_texto=lambda *a: None, microfone=m["nome"], modelo=m["whisper"],
+                ao_texto=lambda *a: None, microfone=m.get("nome"),
+                microfones=m.get("nomes"), automatico=m.get("automatico", False),
+                modelo=m["whisper"],
                 beam=m.get("beam", 5),
                 dica=montar_dica(config.get("programas", {}), _nomes_de_skills()),
                 confianca_minima=m.get("confianca_minima", -1.0),
@@ -152,9 +154,13 @@ def inicializar_audio_em_background(config, app):
                 logging.warning("reconhecimento de voz desligado: %s", exc)
             if config.get("ambiente", {}).get("ignorar_audio_do_pc", True):
                 from .ambiente import AudioDoPC, FiltroDeOrigem
-                audio_do_pc = AudioDoPC()
+                audio_do_pc = AudioDoPC(
+                    alto_falantes=config.get("ambiente", {}).get("alto_falantes")
+                )
                 audio_do_pc.iniciar()
                 ouvinte.filtro_origem = FiltroDeOrigem(audio_do_pc)
+                ouvinte.estado["fontes_cancelamento"] = list(audio_do_pc.nomes_fontes)
+                ouvinte.estado["fontes_cancelamento_ativas"] = list(audio_do_pc.fontes_ativas)
         except Exception:
             logging.exception("voz e microfone não puderam ser carregados")
             return

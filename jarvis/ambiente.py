@@ -19,6 +19,9 @@ SR = 16000
 BLOCO_ENVELOPE = 512          # 32 ms, igual ao bloco do VAD
 ATRASO_MAXIMO_S = 0.6         # Bluetooth chega a 300 ms; sobra folga
 HISTORICO_S = 30.0
+FONTES_VIRTUAIS = (
+    "steam streaming", "voicemeeter", "virtual", "cable", "mapper", "wave",
+)
 
 
 def envelope(audio, bloco=BLOCO_ENVELOPE):
@@ -71,11 +74,24 @@ def alinhar(a, b, atraso):
 
 
 class AudioDoPC:
-    """Grava continuamente o que sai pelos alto-falantes, com hora de cada bloco."""
+    """Grava o loopback de várias saídas do Windows em paralelo.
 
-    def __init__(self, sr=SR, historico_s=HISTORICO_S):
+    Se ``alto_falantes`` não for informado, procura saídas físicas e ignora
+    mixers virtuais. Isso cobre o alto-falante Realtek do notebook e um Echo
+    Dot que esteja pareado como saída do Windows. Uma Alexa independente, sem
+    áudio passando pelo Windows, não pode ser cancelada por este loopback.
+    """
+
+    def __init__(self, sr=SR, historico_s=HISTORICO_S, alto_falantes=None):
         self.sr = sr
         self.historico_s = historico_s
+        if isinstance(alto_falantes, str):
+            alto_falantes = [alto_falantes]
+        self.alto_falantes = list(dict.fromkeys(
+            str(nome).strip() for nome in (alto_falantes or []) if str(nome).strip()
+        ))
+        self.nomes_fontes = []
+        self.fontes = {}
         self.amostras = np.zeros(0, dtype=np.float32)
         self.fim = None          # instante (monotonic) da última amostra guardada
         self.trava = threading.Lock()
@@ -83,46 +99,110 @@ class AudioDoPC:
         self.erro = None
         self.ligado = False
 
-    def iniciar(self):
-        threading.Thread(target=self._gravar, name="loopback", daemon=True).start()
+    @staticmethod
+    def _parece_saida_fisica(nome):
+        nome = str(nome).lower()
+        return not any(palavra in nome for palavra in FONTES_VIRTUAIS)
 
-    def _gravar(self):
+    def _descobrir_fontes(self):
+        if self.alto_falantes:
+            return list(self.alto_falantes)
         try:
             import soundcard
-            alto_falante = soundcard.default_speaker().name
-            entrada = soundcard.get_microphone(str(alto_falante), include_loopback=True)
+            nomes = [str(s.nome) for s in soundcard.all_speakers()
+                     if self._parece_saida_fisica(s.nome)]
+            if nomes:
+                return list(dict.fromkeys(nomes))
+            return [str(soundcard.default_speaker().name)]
+        except Exception:
+            return []
+
+    def iniciar(self):
+        self.nomes_fontes = self._descobrir_fontes()
+        self.fontes = {
+            nome: {"amostras": np.zeros(0, dtype=np.float32), "fim": None,
+                   "ligado": False, "erro": None}
+            for nome in self.nomes_fontes
+        }
+        for nome in self.nomes_fontes:
+            threading.Thread(
+                target=self._gravar, args=(nome,), name="loopback-" + str(len(nome)),
+                daemon=True,
+            ).start()
+
+    def _gravar(self, nome):
+        fonte = self.fontes[nome]
+        try:
+            import soundcard
+            entrada = soundcard.get_microphone(nome, include_loopback=True)
             with entrada.recorder(samplerate=self.sr, channels=1, blocksize=1024) as gravador:
-                self.ligado = True
+                fonte["ligado"] = True
+                self._atualizar_estado()
                 while not self.parar.is_set():
                     bloco = gravador.record(numframes=2048)[:, 0].astype(np.float32)
-                    self._guardar(bloco)
+                    self._guardar(nome, bloco)
         except Exception as exc:
             # Sem loopback o JARVIS continua funcionando, só sem este filtro.
-            self.erro = f"{type(exc).__name__}: {exc}"
-            self.ligado = False
+            fonte["erro"] = f"{type(exc).__name__}: {exc}"
+            self.erro = fonte["erro"]
+        finally:
+            fonte["ligado"] = False
+            self._atualizar_estado()
 
-    def _guardar(self, bloco):
+    def _atualizar_estado(self):
+        with self.trava:
+            self.ligado = any(fonte["ligado"] for fonte in self.fontes.values())
+            erros = [fonte["erro"] for fonte in self.fontes.values() if fonte["erro"]]
+            self.erro = erros[0] if erros else None
+
+    def _guardar(self, nome, bloco):
         agora = time.monotonic()
         with self.trava:
-            self.amostras = np.concatenate([self.amostras, bloco])
             limite = int(self.historico_s * self.sr)
-            if len(self.amostras) > limite:
-                self.amostras = self.amostras[-limite:]
-            self.fim = agora
+            fonte = self.fontes[nome]
+            fonte["amostras"] = np.concatenate([fonte["amostras"], bloco])[-limite:]
+            fonte["fim"] = agora
+            # Mantém os campos antigos para consumidores que só conhecem uma
+            # fonte, usando a primeira saída configurada como compatibilidade.
+            if not self.amostras.size or nome == self.nomes_fontes[0]:
+                self.amostras = fonte["amostras"].copy()
+                self.fim = agora
+
+    def trechos(self, inicio_s, duracao_s):
+        """Retorna o trecho de cada saída física, separado por nome."""
+        referencias = {}
+        with self.trava:
+            folga = int(ATRASO_MAXIMO_S * self.sr)
+            n = int(duracao_s * self.sr)
+            for nome, fonte in self.fontes.items():
+                amostras, fim = fonte["amostras"], fonte["fim"]
+                if fim is None or len(amostras) == 0:
+                    continue
+                comeco_do_buffer = fim - len(amostras) / self.sr
+                i = int((inicio_s - comeco_do_buffer) * self.sr)
+                i0 = max(0, i - folga)
+                i1 = min(len(amostras), i + n + folga)
+                if i1 > i0:
+                    referencias[nome] = amostras[i0:i1].copy()
+        return referencias
 
     def trecho(self, inicio_s, duracao_s):
         """O que saiu pelos alto-falantes num intervalo, pelo relógio monotônico."""
+        referencias = self.trechos(inicio_s, duracao_s)
+        if not referencias:
+            return np.zeros(0, dtype=np.float32)
+        if len(referencias) == 1:
+            return next(iter(referencias.values()))
+        n = min(map(len, referencias.values()))
+        # O filtro trabalha no envelope. RMS de energia combinada evita que
+        # duas saídas independentes se anulem por estarem fora de fase.
+        blocos = np.stack([audio[:n] for audio in referencias.values()])
+        return np.sqrt(np.max(blocos * blocos, axis=0)).astype(np.float32)
+
+    @property
+    def fontes_ativas(self):
         with self.trava:
-            if self.fim is None or len(self.amostras) == 0:
-                return np.zeros(0, dtype=np.float32)
-            comeco_do_buffer = self.fim - len(self.amostras) / self.sr
-            i = int((inicio_s - comeco_do_buffer) * self.sr)
-            n = int(duracao_s * self.sr)
-            # Folga dos dois lados: o atraso até o microfone é descoberto depois.
-            folga = int(ATRASO_MAXIMO_S * self.sr)
-            i0 = max(0, i - folga)
-            i1 = min(len(self.amostras), i + n + folga)
-            return self.amostras[i0:i1].copy() if i1 > i0 else np.zeros(0, dtype=np.float32)
+            return sorted(nome for nome, fonte in self.fontes.items() if fonte["ligado"])
 
 
 class FiltroDeOrigem:
@@ -144,13 +224,10 @@ class FiltroDeOrigem:
         self.energia_minima_db = energia_minima_db
         self.piso_db = piso_db
         self.ultimo = {}
+        self.ultimos = {}
 
-    def avaliar(self, audio_mic, inicio_s):
-        """Devolve os números da comparação (útil para testar e diagnosticar)."""
+    def _avaliar_uma(self, audio_mic, saida):
         vazio = {"correlacao": 0.0, "explicado": 0.0, "pc_tocando": False, "atraso_blocos": 0}
-        if not self.audio_do_pc or not self.audio_do_pc.ligado:
-            return vazio
-        saida = self.audio_do_pc.trecho(inicio_s, len(audio_mic) / SR)
         if len(saida) < BLOCO_ENVELOPE * 4:
             return vazio
         env_pc = envelope(saida)
@@ -180,8 +257,38 @@ class FiltroDeOrigem:
         return {"correlacao": correlacao, "explicado": explicado, "pc_tocando": True,
                 "atraso_blocos": atraso}
 
+    def avaliar(self, audio_mic, inicio_s):
+        """Devolve a melhor comparação entre as saídas monitoradas."""
+        vazio = {"correlacao": 0.0, "explicado": 0.0, "pc_tocando": False, "atraso_blocos": 0}
+        if not self.audio_do_pc or not getattr(self.audio_do_pc, "ligado", False):
+            self.ultimos = {}
+            self.ultimo = vazio
+            return vazio
+        buscar = getattr(self.audio_do_pc, "trechos", None)
+        if callable(buscar):
+            referencias = buscar(inicio_s, len(audio_mic) / SR)
+        else:
+            referencias = {"": self.audio_do_pc.trecho(inicio_s, len(audio_mic) / SR)}
+        if not referencias:
+            self.ultimos = {}
+            self.ultimo = vazio
+            return vazio
+        resultados = {
+            nome: dict(self._avaliar_uma(audio_mic, saida), fonte=nome)
+            for nome, saida in referencias.items()
+        }
+        self.ultimos = resultados
+        self.ultimo = max(
+            resultados.values(),
+            key=lambda item: (item["correlacao"] * item["explicado"], item["correlacao"]),
+        )
+        return self.ultimo
+
     def veio_do_pc(self, audio_mic, inicio_s):
-        self.ultimo = self.avaliar(audio_mic, inicio_s)
-        return (self.ultimo["pc_tocando"]
-                and self.ultimo["correlacao"] >= self.correlacao_minima
-                and self.ultimo["explicado"] >= self.fracao_explicada)
+        self.avaliar(audio_mic, inicio_s)
+        return any(
+            resultado["pc_tocando"]
+            and resultado["correlacao"] >= self.correlacao_minima
+            and resultado["explicado"] >= self.fracao_explicada
+            for resultado in self.ultimos.values()
+        )

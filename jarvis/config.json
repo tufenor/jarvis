@@ -41,6 +41,11 @@
   },
   "microfone": {
     "nome": "Microphone (Realtek(R) Audio)",
+    "nomes": [
+      "Microphone (Realtek(R) Audio)",
+      "Microphone (Intelbras CAM HD 720p)"
+    ],
+    "automatico": true,
     "whisper": "medium",
     "beam": 5,
     "confianca_minima": -1.0
@@ -68,5 +73,12 @@
   "vozes": {
     "limiar": 0.55,
     "razao_interrupcao": 1.6
+  },
+  "ambiente": {
+    "ignorar_audio_do_pc": true,
+    "alto_falantes": [
+      "Alto-falantes (Realtek(R) Audio)",
+      "Alto-falantes (Echo Dot-7S1)"
+    ]
   }
 }

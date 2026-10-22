@@ -287,6 +287,16 @@ class PCFalso:
         return self.audio
 
 
+class PCFalsoMultiplos:
+    ligado = True
+
+    def __init__(self, referencias):
+        self.referencias = referencias
+
+    def trechos(self, inicio_s, duracao_s):
+        return self.referencias
+
+
 def fala_sintetica(segundos, semente=1, sr=16000, silabas_por_s=4.5):
     """Ruído com envelope de fala: sobe e desce como sílabas.
 
@@ -355,6 +365,13 @@ class FiltroDeOrigemTests(unittest.TestCase):
         filtro = FiltroDeOrigem(PCFalso(fala_sintetica(3.0, semente=1)))
         outro = fala_sintetica(3.0, semente=7)   # mesmo ritmo, ruído diferente
         self.assertTrue(filtro.veio_do_pc(outro, 0.0))
+
+    def test_varias_saidas_usam_a_fonte_que_explica_o_microfone(self):
+        notebook = fala_sintetica(3.0, semente=7, silabas_por_s=7.0)
+        echo = fala_sintetica(3.0, semente=1)
+        filtro = FiltroDeOrigem(PCFalsoMultiplos({"notebook": notebook, "echo": echo}))
+        self.assertTrue(filtro.veio_do_pc(echo * 0.3, 0.0))
+        self.assertIn("echo", filtro.ultimos)
 
 
 class VozConhecidaTests(unittest.TestCase):
