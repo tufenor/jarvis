@@ -54,6 +54,12 @@ class ServidorTests(unittest.TestCase):
             self.assertIn("J.A.R.V.I.S.", r.text)
             self.assertEqual(c.get("/interface/nucleo.js").status_code, 200)
 
+    def test_status_facial_fica_local_e_disponivel(self):
+        with self.cliente() as c:
+            r = c.get("/api/bloqueio/rosto/status")
+            self.assertEqual(r.status_code, 200)
+            self.assertIn("ativado", r.json())
+
     def test_websocket_entrega_o_retrato_ao_conectar(self):
         with self.cliente() as c, c.websocket_connect("/ws") as ws:
             msg = ws.receive_json()

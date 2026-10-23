@@ -34,16 +34,16 @@
     "luz": false
   },
   "voz": {
-    "modelo": "pt_BR-cadu-medium",
-    "velocidade": 1.08,
-    "efeito": 1.0,
-    "gravidade": 0.93
+    "modelo": "pt_BR-faber-medium",
+    "velocidade": 1.02,
+    "efeito": 0.35,
+    "gravidade": 0.94
   },
   "microfone": {
-    "nome": "Microphone (Realtek(R) Audio)",
+    "nome": "Microphone (Intelbras CAM HD 720p)",
     "nomes": [
-      "Microphone (Realtek(R) Audio)",
-      "Microphone (Intelbras CAM HD 720p)"
+      "Microphone (Intelbras CAM HD 720p)",
+      "Microphone (Realtek(R) Audio)"
     ],
     "automatico": true,
     "whisper": "medium",
@@ -80,5 +80,21 @@
       "Alto-falantes (Realtek(R) Audio)",
       "Alto-falantes (Echo Dot-7S1)"
     ]
+  },
+  "loopback_cancellation": false,
+  "vad_mode": 2,
+  "microfones_simultaneos": false,
+  "energy_threshold": 25,
+  "vad_rms_min": 0.0004,
+  "vad_snr_threshold_db": 1.2,
+  "sensibilidade": "maxima",
+  "monitor_alvo": 2,
+  "screen_offset_x": 1920,
+  "reconhecimento_facial": {
+    "ativar": true,
+    "nome": "Gabriel",
+    "camera": 0,
+    "limiar": 0.363,
+    "exigir_prova_vida": true
   }
 }

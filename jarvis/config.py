@@ -1,8 +1,15 @@
 import json
+import os
 from pathlib import Path
+import sys
 
 PASTA = Path(__file__).resolve().parent
-ARQUIVO_PADRAO = PASTA / "config.json"
+RAIZ_RUNTIME = (Path(sys.executable).resolve().parent
+                if getattr(sys, "frozen", False) else PASTA.parent)
+ARQUIVO_PADRAO = Path(os.environ.get(
+    "JARVIS_CONFIG", str(RAIZ_RUNTIME / "config.json" if getattr(sys, "frozen", False)
+                        else PASTA / "config.json")
+))
 
 
 def carregar(caminho=ARQUIVO_PADRAO):

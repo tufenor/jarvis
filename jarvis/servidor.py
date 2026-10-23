@@ -143,7 +143,7 @@ def criar_agente(config, painel, placa, cerebro=None, abrir=None, voz=None, ouvi
 
 
 def criar_app(config, placa=None, iniciar_vigias=True, cerebro=None, abrir=None,
-              voz=None, ouvinte=None, janela=None):
+              voz=None, ouvinte=None, janela=None, rosto=None):
     # A chave da API mora no .env (fora do git); precisa estar no ambiente
     # antes de o cliente da Anthropic ser criado.
     carregar_env(PASTA.parent / ".env")
@@ -199,11 +199,26 @@ def criar_app(config, placa=None, iniciar_vigias=True, cerebro=None, abrir=None,
     app.state.painel = painel
     app.state.agente = agente
     app.state.acesso = acesso
+    if rosto is None and config.get("reconhecimento_facial", {}).get("ativar", False):
+        try:
+            from .rosto import AutenticadorFacial
+            facial = config.get("reconhecimento_facial", {})
+            rosto = AutenticadorFacial(
+                camera=facial.get("camera", 0),
+                limiar=facial.get("limiar", 0.363),
+                exigir_prova_vida=facial.get("exigir_prova_vida", True),
+                nome=facial.get("nome", "Gabriel"),
+            )
+        except Exception:
+            # Diagnóstico facial não pode impedir o painel ou o código local.
+            rosto = None
+    app.state.rosto = rosto
 
     LIVRES = {"/login", "/bloqueio", "/interface/login.css",
               "/interface/bloqueio.css", "/api/saude",
               "/api/bloqueio/status", "/api/bloqueio/desbloquear",
-              "/api/bloqueio/microfones", "/api/bloqueio/microfone"}
+              "/api/bloqueio/microfones", "/api/bloqueio/microfone",
+              "/api/bloqueio/rosto/status"}
     LEITURAS_DURANTE_BLOQUEIO = {"/api/saude", "/api/diagnostico",
                                  "/api/bloqueio/status", "/api/bloqueio/desbloquear"}
 
@@ -270,6 +285,15 @@ def criar_app(config, placa=None, iniciar_vigias=True, cerebro=None, abrir=None,
             "frase_liberar": janela.frase_liberar if janela else "liberar tela",
             "voz_conhecida_exigida": bool(janela and janela.exigir_voz_conhecida),
         }
+
+    @app.get("/api/bloqueio/rosto/status")
+    async def status_do_rosto(pedido: Request):
+        if endereco_de(pedido) not in LOCAIS:
+            raise HTTPException(403, "somente nesta máquina")
+        autenticador = getattr(app.state, "rosto", None)
+        if autenticador is None:
+            return {"ativado": False, "status": "reconhecimento facial desligado"}
+        return autenticador.diagnostico()
 
     @app.post("/api/bloqueio/desbloquear")
     async def desbloquear_por_codigo(codigo: CodigoBloqueio, pedido: Request):

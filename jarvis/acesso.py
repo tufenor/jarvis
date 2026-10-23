@@ -18,10 +18,12 @@ import hmac
 import json
 import os
 import secrets
+import sys
 import time
 from pathlib import Path
 
-RAIZ = Path(__file__).resolve().parents[1]
+RAIZ = (Path(sys.executable).resolve().parent
+        if getattr(sys, "frozen", False) else Path(__file__).resolve().parents[1])
 ARQUIVO = RAIZ / "dados" / "painel.json"
 ARQUIVO_BLOQUEIO = RAIZ / "dados" / "bloqueio.json"
 VALIDADE_S = 30 * 24 * 3600      # 30 dias: é o celular do dono, não um banco

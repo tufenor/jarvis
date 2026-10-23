@@ -8,6 +8,8 @@ sounddevice
 piper-tts
 pywebview
 scipy
+opencv-contrib-python>=4.8,<5.1
+pyinstaller>=6.10
 nvidia-cublas-cu12
 nvidia-cudnn-cu12>=9,<10
 soundcard

@@ -4,6 +4,7 @@
     python -m jarvis --servidor    só o servidor (painel no navegador/celular), sem voz
 """
 import argparse
+import asyncio
 import os
 import socket
 import threading
@@ -107,6 +108,86 @@ def definir_codigo_de_bloqueio():
         return
 
 
+def cadastrar_rosto(config):
+    """Inscreve o rosto localmente, sem guardar fotografias."""
+    from .rosto import AutenticadorFacial, RostoIndisponivel
+
+    facial = config.get("reconhecimento_facial", {}) or {}
+    autenticador = AutenticadorFacial(
+        camera=facial.get("camera", 0),
+        limiar=facial.get("limiar", 0.363),
+        exigir_prova_vida=facial.get("exigir_prova_vida", True),
+        nome=facial.get("nome", "Gabriel"),
+    )
+    print("Cadastro facial local do JARVIS")
+    print("Olhe para a câmera, com luz no rosto. Nenhuma foto será salva.")
+    try:
+        dados = autenticador.cadastrar()
+    except RostoIndisponivel as exc:
+        raise SystemExit(f"Não foi possível cadastrar o rosto: {exc}") from exc
+    print(f"Perfil de {dados['nome']} salvo em dados/rosto.json.")
+
+
+def apagar_rosto():
+    from .rosto import ARQUIVO_PERFIL
+    try:
+        ARQUIVO_PERFIL.unlink()
+        print("Perfil facial local apagado.")
+    except FileNotFoundError:
+        print("Nenhum perfil facial estava cadastrado.")
+
+
+def inicializar_rosto_em_background(config, app, janela):
+    """Liga o fallback facial depois que o servidor e o overlay existem."""
+    import logging
+
+    facial = config.get("reconhecimento_facial", {}) or {}
+    if not facial.get("ativar", False):
+        return
+    try:
+        from .rosto import AutenticadorFacial, MonitorFacial
+        autenticador = AutenticadorFacial(
+            camera=facial.get("camera", 0),
+            limiar=facial.get("limiar", 0.363),
+            exigir_prova_vida=facial.get("exigir_prova_vida", True),
+            nome=facial.get("nome", "Gabriel"),
+        )
+    except Exception as exc:
+        logging.warning("reconhecimento facial indisponível: %s", exc)
+        return
+    app.state.rosto = autenticador
+    if not autenticador.perfil_configurado:
+        autenticador.ultimo_status = "perfil facial não cadastrado"
+        return
+
+    def ao_reconhecer(resultado):
+        agente = app.state.agente
+
+        def liberar():
+            if not janela.bloqueada:
+                return
+            if janela.desbloquear():
+                texto = f"Identificação visual confirmada. Bem-vindo, {resultado.nome}."
+                app.state.painel.registrar("sistema", texto)
+                loop = getattr(agente, "loop", None)
+                if loop and getattr(agente, "voz", None):
+                    asyncio.create_task(agente._responder(texto, "sessão liberada"))
+                else:
+                    app.state.pending_face_greeting = texto
+                if loop:
+                    asyncio.create_task(app.state.painel.publicar())
+
+        loop = getattr(agente, "loop", None)
+        if loop and loop.is_running():
+            loop.call_soon_threadsafe(liberar)
+        else:
+            liberar()
+
+    monitor = MonitorFacial(autenticador, lambda: janela.bloqueada, ao_reconhecer)
+    app.state.rosto_monitor = monitor
+    monitor.iniciar()
+
+
 def _nomes_de_skills():
     """Nomes das skills instaladas, para entrarem no vocabulário do Whisper."""
     pasta = os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))), "skills")
@@ -189,6 +270,10 @@ def inicializar_audio_em_background(config, app):
             app.state.painel.recursos.update(voz=True, microfone=True)
             agente.ligar_voz(loop)
             app.state.painel.registrar("sistema", "Voz e microfone prontos")
+            pendente = getattr(app.state, "pending_face_greeting", None)
+            if pendente and not getattr(agente.janela, "bloqueada", False):
+                app.state.pending_face_greeting = None
+                asyncio.create_task(agente._responder(pendente, "sessão liberada"))
 
         loop.call_soon_threadsafe(conectar)
 
@@ -203,6 +288,10 @@ def main():
                         help="define a senha de acesso ao painel de fora deste PC")
     parser.add_argument("--codigo-bloqueio", action="store_true",
                         help="define localmente o código do bloqueio pós-login")
+    parser.add_argument("--cadastrar-rosto", action="store_true",
+                        help="cadastra o rosto local para liberar o overlay")
+    parser.add_argument("--apagar-rosto", action="store_true",
+                        help="apaga o perfil facial local")
     parser.add_argument("--sem-bloqueio", action="store_true",
                         help="inicia uma vez sem o overlay pós-login, para recuperação")
     args = parser.parse_args()
@@ -215,6 +304,12 @@ def main():
         return
 
     config = carregar()
+    if args.cadastrar_rosto:
+        cadastrar_rosto(config)
+        return
+    if args.apagar_rosto:
+        apagar_rosto()
+        return
     if args.sem_bloqueio:
         config.setdefault("bloqueio_pos_login", {})["ativar"] = False
     porta = config["porta"]
@@ -231,7 +326,7 @@ def main():
 
     # O servidor e o overlay sobem sem esperar modelos de voz. O carregamento
     # de Piper/Whisper continua em paralelo e liga o microfone quando terminar.
-    app = criar_app(config, voz=None, ouvinte=None, janela=janela)
+    app = criar_app(config, voz=None, ouvinte=None, janela=janela, rosto=None)
     servidor = uvicorn.Server(uvicorn.Config(app, host=config["host"], port=porta, log_level="warning"))
     threading.Thread(target=servidor.run, name="servidor", daemon=True).start()
     if not esperar_porta(porta):
@@ -249,6 +344,7 @@ def main():
         janela.criar(url)
         # Mover antes de a janela existir na tela não tem efeito: espera o "shown".
         janela.janela.events.shown += lambda: janela.ir_para(janela.tela_repouso)
+    inicializar_rosto_em_background(config, app, janela)
     inicializar_audio_em_background(config, app)
     webview.start()
     # Janela fechada = aplicativo encerrado (as threads de áudio são daemon).

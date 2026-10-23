@@ -898,3 +898,21 @@ ou no nome do Wi-Fi.
 - `compileall` de `jarvis`, `integracoes/alexa` e `firmware/micropython` passou. O teste amplo anterior da base registrou 230 testes `unittest` passando; nesta continuação foram repetidas as checagens de configuração e importação.
 - A Skill `JARVIS Pessoal` (`amzn1.ask.skill.0eea4fff-7f55-40e6-ab2a-6a201914e141`) está em desenvolvimento, com invocation name exatamente `jarvis`; o console mostrou build bem-sucedido com zero erros. O pacote sem credenciais foi regenerado em `integracoes/alexa/jarvis-alexa.zip`, usando a pasta `lambda/` exigida pelo importador.
 - A publicação do código hospedado ficou pendente porque o navegador embutido não entregou o seletor de arquivos; a tela de importação permanece aberta para seleção manual do ZIP. Não houve upload de segredo, conta de broker ou certificado. A ponte MQTT privada, o firmware ESP32 e o despertar físico por WoL continuam não validados.
+- O microfone padrão foi trocado para `Microphone (Intelbras CAM HD 720p)`, com o Realtek mantido como segunda opção. Como `microfones_simultaneos` está falso, o JARVIS abre somente a câmera; a seleção MME foi encontrada no dispositivo 1 e uma captura curta funcionou.
+
+## Executável, fallback facial e voz natural (23/10/2026)
+
+- O JARVIS passou a ter um pacote PyInstaller em modo `onedir`, com o ícone local `assets\\jarvis.ico`, modelos Piper e modelos faciais distribuídos no bundle. O build reproduzível está em `JARVIS.spec` e `scripts\\gerar_executavel.ps1`; o binário gerado fica em `dist\\JARVIS\\JARVIS.exe`.
+- A tela de bloqueio e o painel continuam no mesmo processo. O executável usa o mesmo servidor local e mantém a janela principal escondida até a liberação.
+- Foi adicionado reconhecimento facial opcional local com YuNet + SFace. O cadastro guarda somente um vetor facial em `dados\\rosto.json`; a verificação exige vários quadros compatíveis e movimento lateral da cabeça. A senha do JARVIS permanece como recuperação.
+- `scripts\\preparar_reconhecimento_facial.ps1` baixa os modelos oficiais do OpenCV Zoo. O cadastro é iniciado com `python -m jarvis --cadastrar-rosto`; remoção com `python -m jarvis --apagar-rosto`.
+- A voz padrão foi ajustada para `pt_BR-faber-medium`, com efeito metálico reduzido, velocidade 1.02 e gravidade 0.94. O objetivo é uma voz original grave e natural, sem clonar a identidade de um dublador real.
+
+Validação desta continuação:
+
+- 233 testes `unittest` passando;
+- `compileall` e `git diff --check` sem falhas;
+- build PyInstaller concluído;
+- `JARVIS.exe --servidor` respondeu `GET /api/saude` com HTTP 200;
+- execução GUI do `JARVIS.exe` respondeu ao status facial com `modelos: true`;
+- falta somente o cadastro presencial do rosto pelo usuário e o teste de desbloqueio diante da câmera.

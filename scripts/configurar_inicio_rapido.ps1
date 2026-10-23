@@ -5,13 +5,14 @@ param(
 $ErrorActionPreference = "Stop"
 $raiz = Split-Path -Parent $PSScriptRoot
 $pythonw = Join-Path $raiz ".venv\Scripts\pythonw.exe"
+$executavel = Join-Path $raiz "dist\JARVIS\JARVIS.exe"
 $icone = Join-Path $raiz "assets\jarvis.ico"
 $startup = [Environment]::GetFolderPath("Startup")
 $atalhoJarvis = Join-Path $startup "JARVIS.lnk"
 $atalhoChatGPT = Join-Path $startup "ChatGPT.lnk"
 $vbsAntigo = Join-Path $startup "JARVIS.vbs"
 
-if (-not (Test-Path -LiteralPath $pythonw)) {
+if (-not (Test-Path -LiteralPath $pythonw) -and -not (Test-Path -LiteralPath $executavel)) {
     throw "JARVIS pythonw.exe not found: $pythonw"
 }
 if (-not (Test-Path -LiteralPath $icone)) {
@@ -21,9 +22,9 @@ if (-not (Test-Path -LiteralPath $icone)) {
 $shell = New-Object -ComObject WScript.Shell
 
 $jarvis = $shell.CreateShortcut($atalhoJarvis)
-$jarvis.TargetPath = $pythonw
-$jarvis.Arguments = "-m jarvis"
-$jarvis.WorkingDirectory = $raiz
+$jarvis.TargetPath = if (Test-Path -LiteralPath $executavel) { $executavel } else { $pythonw }
+$jarvis.Arguments = if (Test-Path -LiteralPath $executavel) { "" } else { "-m jarvis" }
+$jarvis.WorkingDirectory = if (Test-Path -LiteralPath $executavel) { Split-Path $executavel } else { $raiz }
 $jarvis.IconLocation = "$icone,0"
 $jarvis.Description = "JARVIS post-login lock"
 $jarvis.Save()

@@ -5,11 +5,16 @@ leve brilho metálico —, não a voz de nenhuma pessoa real. Nada aqui é
 treinado ou clonado a partir de gravações de alguém.
 """
 import threading
+import sys
 from pathlib import Path
 
 import numpy as np
 
-PASTA_MODELOS = Path(__file__).resolve().parents[1] / "modelos" / "piper"
+_RAIZ_MODELOS = (Path(sys.executable).resolve().parent
+                 if getattr(sys, "frozen", False) else Path(__file__).resolve().parents[1])
+_BASE_MODELOS = (_RAIZ_MODELOS / "modelos" if (_RAIZ_MODELOS / "modelos").is_dir()
+                 else _RAIZ_MODELOS / "_internal" / "modelos")
+PASTA_MODELOS = _BASE_MODELOS / "piper"
 QUADRO_NIVEL_S = 0.05
 
 

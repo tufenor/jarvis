@@ -64,6 +64,7 @@ window.addEventListener('load', function() {
     <div class="protocol-step active"><span>01</span><b>VOICE GATE</b><i>READY</i></div>
     <div class="protocol-step"><span>02</span><b>CODE CHANNEL</b><i>STANDBY</i></div>
     <div class="protocol-step"><span>03</span><b>SESSION OPEN</b><i>LOCKED</i></div>
+    <div class="protocol-step" id="face-step"><span>04</span><b>FACE FALLBACK</b><i id="face-state">STANDBY</i></div>
     <div class="hud-foot">NO REMOTE COMMANDS</div>
   </aside>
 
@@ -105,7 +106,7 @@ window.addEventListener('load', function() {
         <span class="meter-value" id="meter-value">LISTENING</span>
       </div>
 
-      <p class="prompt"><span class="prompt-index">01</span> Diga <strong>â€œJarvis, liberar telaâ€</strong> com sua voz cadastrada</p>
+      <p class="prompt"><span class="prompt-index">01</span> Diga <strong>â€œJarvis, liberar telaâ€</strong> com sua voz cadastrada<br><span id="face-prompt">Ou use a identificação visual com prova de presença.</span></p>
       <div class="divider"><span>OU CÃ“DIGO LOCAL</span></div>
 
       <form id="form-codigo" autocomplete="off" novalidate>
@@ -210,6 +211,36 @@ window.addEventListener('load', function() {
         }).catch(function () {
           falarEstado("Canal local aguardando conexÃ£o", "offline");
         });
+
+        function atualizarRosto() {
+          fetch("/api/bloqueio/rosto/status", {cache: "no-store"}).then(function (res) {
+            return res.json();
+          }).then(function (info) {
+            var estadoRosto = document.getElementById("face-state");
+            var textoRosto = document.getElementById("face-prompt");
+            if (!estadoRosto || !textoRosto) return;
+            if (!info.ativado) {
+              estadoRosto.textContent = "OFF";
+              textoRosto.textContent = "Identificação visual desativada // código local disponível.";
+              return;
+            }
+            if (!info.modelos) {
+              estadoRosto.textContent = "MODEL";
+              textoRosto.textContent = "Modelos faciais ausentes // código local disponível.";
+              return;
+            }
+            if (!info.perfil) {
+              estadoRosto.textContent = "ENROLL";
+              textoRosto.textContent = "Cadastre seu rosto localmente para habilitar o fallback visual.";
+              return;
+            }
+            estadoRosto.textContent = info.ultimo && info.ultimo.reconhecido ? "CONFIRMED" : "READY";
+            textoRosto.textContent = info.ultimo && info.ultimo.motivo ?
+              "Face fallback // " + info.ultimo.motivo : "Ou use a identificação visual com prova de presença.";
+          }).catch(function () {});
+        }
+        atualizarRosto();
+        window.setInterval(atualizarRosto, 1500);
       }
 
       form.addEventListener("submit", function (ev) {

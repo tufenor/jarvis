@@ -15,6 +15,8 @@ wifi.json
 _lixeira/
 .env
 modelos/
+build/
+dist/
 amostras_voz/
 jarvis.log
 dados/
