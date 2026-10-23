@@ -936,3 +936,37 @@ Validação desta continuação:
   no @BotFather; o usuário deve inserir a nova chave somente no `seguranca/config.json`
   local (ignorado pelo Git), enviar `/start` ao bot e preencher/verificar o
   `telegram_chat_id`. A alteração não muda Wi-Fi, modem ou configuração do PC.
+
+## Correção do executável funcional e liberação do overlay (23/10/2026)
+
+- O atalho principal da área de trabalho agora aponta para `dist\\JARVIS\\JARVIS.exe`
+  com `--sem-bloqueio`, abrindo o painel funcional, microfone e voz. O ícone é
+  `assets\\jarvis.ico`. A tela protegida continua disponível no mesmo executável
+  quando ele é iniciado sem esse argumento.
+- Corrigida a troca da tela protegida para o painel: o estado de bloqueio é
+  liberado sem destruir janelas nativas a partir da thread HTTP; a própria tela
+  navega para `/` assim que recebe a liberação. Isso evita o travamento do
+  pywebview que ocorria com dois monitores e deixava o outro JARVIS invisível.
+- Incluídos no pacote PyInstaller o modelo de locutor
+  `modelos\\locutor\\wespeaker_en_voxceleb_resnet34_LM.onnx` e o perfil local
+  `dados\\vozes.json`. A inicialização empacotada confirmou voz e microfone
+  prontos, sem o aviso anterior de modelo ausente.
+- Corrigidos os textos UTF-8 da tela de bloqueio (incluindo “CONEXÃO PROTEGIDA”,
+  acentos, aspas e símbolos) para não aparecerem como `Ãƒ`/`â€œ`.
+- `openwakeword` 0.6.0 e `sherpa-onnx` foram instalados no `.venv` e registrados
+  em `jarvis\\requirements.txt`; os modelos locais do openWakeWord foram baixados
+  para o ambiente. O roteador atual continua usando VAD + Whisper para preservar
+  a frase brasileira “Jarvis”; o wake word foi instalado, mas não foi forçado no
+  caminho de áudio sem teste de falso positivo.
+
+Validação desta correção:
+
+- 240 testes `unittest` passaram;
+- build PyInstaller concluído;
+- executável funcional respondeu a `/api/saude` e retornou `bloqueada: false`;
+- executável em modo protegido retornou `bloqueada: true`; o código local
+  configurado respondeu HTTP 200 em 0,23 s e depois retornou `bloqueada: false`;
+- o diagnóstico local reportou `openwakeword`, `requests`, webcam, locutor e
+  voz disponíveis;
+- token e `chat_id` do Telegram permanecem pendentes por exigirem valores da
+  conta do usuário; nenhuma credencial foi inventada, exibida ou enviada.

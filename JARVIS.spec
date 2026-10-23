@@ -21,6 +21,7 @@ a = Analysis(
         (str(ROOT / "jarvis" / "config.json"), "jarvis"),
         (str(ROOT / "skills"), "skills"),
         (str(ROOT / "modelos" / "piper"), "modelos/piper"),
+        (str(ROOT / "modelos" / "locutor"), "modelos/locutor"),
         (str(ROOT / "modelos" / "rosto"), "modelos/rosto"),
         (str(ROOT / "assets" / "jarvis.ico"), "assets"),
     ],

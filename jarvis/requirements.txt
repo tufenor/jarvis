@@ -4,6 +4,8 @@ httpx
 psutil
 anthropic
 faster-whisper
+openwakeword
+sherpa-onnx
 sounddevice
 piper-tts
 pywebview

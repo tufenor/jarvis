@@ -47,6 +47,35 @@ class Janela:
         self.atual = None
         self.trava = threading.Lock()
 
+    @staticmethod
+    def _gui(janela, operacao, *args):
+        """Chama o backend diretamente, sem esperar ``events.shown``.
+
+        A janela normal é criada escondida enquanto o overlay cobre os
+        monitores. A API pública de pywebview (`show`, `destroy`, `move`...)
+        espera o evento ``shown`` e pode bloquear por 20 segundos nesse caso.
+        O backend já encaminha essas operações para a thread gráfica; usá-lo
+        diretamente permite liberar o overlay sem travar a rota HTTP.
+        """
+        gui = getattr(janela, "gui", None)
+        uid = getattr(janela, "uid", None)
+        if gui is None or uid is None:
+            return False
+        try:
+            if operacao in {"show", "destroy_window", "restore"}:
+                getattr(gui, operacao)(uid)
+            elif operacao == "move":
+                getattr(gui, operacao)(args[0], args[1], uid)
+            elif operacao == "resize":
+                from webview.window import FixPoint
+                getattr(gui, operacao)(args[0], args[1], uid,
+                                       FixPoint.NORTH | FixPoint.WEST)
+            else:
+                return False
+            return True
+        except Exception:
+            return False
+
     # ---- criação (thread principal) -------------------------------------------
 
     def criar(self, url, ocultar=False):
@@ -124,25 +153,19 @@ class Janela:
         return not self.vozes_permitidas or nome in self.vozes_permitidas
 
     def desbloquear(self):
-        """Fecha os overlays e mostra a janela normal do JARVIS."""
+        """Marca a sessão como liberada sem bloquear a thread HTTP.
+
+        Os overlays são janelas nativas criadas pelo pywebview. Fechá-los a
+        partir da thread do FastAPI pode esperar indefinidamente pelo evento
+        ``shown`` quando há mais de um monitor. A própria página de bloqueio
+        acompanha este estado e navega para ``/`` assim que ele muda; assim a
+        mesma janela vira o painel funcional imediatamente.
+        """
         with self.trava:
             if not self.bloqueada:
                 return False
-            overlays = list(self.janelas_bloqueio)
             self.janelas_bloqueio = []
             self.bloqueada = False
-
-        for janela in overlays:
-            try:
-                janela.destroy()
-            except Exception:
-                pass
-        if self.janela:
-            try:
-                self.janela.show()
-            except Exception:
-                pass
-            self.chamar()
         return True
 
     # ---- movimentos (podem vir de qualquer thread) -----------------------------
@@ -156,9 +179,9 @@ class Janela:
         indice = indice % len(telas)
         t = telas[indice]
         with self.trava:
-            self.janela.restore()
-            self.janela.move(t.x, t.y)
-            self.janela.resize(t.width, t.height)
+            self._gui(self.janela, "restore")
+            self._gui(self.janela, "move", t.x, t.y)
+            self._gui(self.janela, "resize", t.width, t.height)
             self.atual = indice
         return indice
 
