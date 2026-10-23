@@ -858,3 +858,35 @@ Validação concluída:
 - captura física simultânea dos dois microfones confirmada;
 - loopback físico simultâneo do Realtek e do Echo Dot confirmado;
 - `compileall` e `git diff --check` sem falhas.
+
+## Continuidade: auditoria da rede local e do controle de energia (23/10/2026)
+
+Esta seção registra a verificação desta continuação, separada das alterações de
+voz/Alexa registradas acima. Não houve alteração no modem, no roteador, na senha
+ou no nome do Wi-Fi.
+
+- Consulta local do Windows: notebook conectado ao SSID `AS BRASIL` em 5 GHz,
+  sinal reportado de 81%, recepção de 234 Mbps e transmissão de 650 Mbps. Esse
+  percentual é a leitura do adaptador Wi-Fi do notebook neste momento; não é
+  limite de banda configurado no modem nem medição do sinal recebido pela ESP32.
+- A ESP32 respondeu a `http://192.168.0.7/status` com HTTP 200 e JSON de estado.
+  Portanto, nesta verificação ela estava alcançável na rede local. A leitura do
+  DHT11 (30 °C / 7%) e o nível de movimento são amostras do sensor, não uma
+  calibração ou confirmação de transição do PIR.
+- O agente Windows de energia não está pronto para uso nesta máquina: não há
+  processo escutando na porta 8765 e não existe a configuração do agente no
+  caminho padrão. Além disso, o firmware-fonte e o painel móvel ainda não têm
+  rotas correspondentes para todas as ações anunciadas pelo painel. Não foi
+  enviado comando de suspensão, desligamento ou Wake-on-LAN nesta auditoria.
+- Há um token de controle embutido no firmware versionado. Ele não foi copiado
+  para este registro nem exibido; não publicar o repositório antes de removê-lo
+  e parear um token novo localmente. Nenhuma credencial foi enviada pela rede
+  durante esta verificação.
+- Validação do projeto: 230 testes `unittest` passaram; `compileall` e
+  `git diff --check` passaram. Esses testes não provam a integração física das
+  rotas de energia nem o acionamento do PC.
+- Próximo trabalho: reconciliar as rotas do painel com o firmware, remover o
+  segredo do código versionado, parear um token novo sem compartilhá-lo no chat,
+  configurar e iniciar o agente local, e então validar `/health` e o painel no
+  Safari. Suspensão/desligamento real e despertar após suspensão continuam
+  pendentes de teste controlado.
