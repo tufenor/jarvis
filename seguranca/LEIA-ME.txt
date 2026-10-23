@@ -42,6 +42,27 @@ PRONTO. Para ligar a vigilancia:
    Clique duas vezes em:  rodar_vigilancia.bat
    (deixe a janela aberta; fechar desliga a vigilancia)
 
+COMANDOS NO CHAT PRIVADO DO BOT
+-----------------------------------
+Com a vigilancia rodando, o bot também aceita comandos do chat privado
+configurado em telegram_chat_id:
+   /ajuda          mostra os comandos
+   /status         consulta temperatura, umidade, movimento e luz
+   /luz_ligar      liga a luz da ESP32
+   /luz_desligar   desliga a luz da ESP32
+   /luz_auto       devolve a luz ao modo automático
+
+Mensagens de grupo, outros usuários e texto livre não são executados. O bot
+não aceita comandos de PC nem comandos arbitrários. As consultas são iniciadas
+pelo computador; não é preciso abrir portas no modem/roteador.
+
+SEGURANCA DA CHAVE
+-----------------------------------
+Se a chave do bot foi enviada em uma conversa ou exposta, revogue-a no
+@BotFather (/revoke), gere uma nova e atualize telegram_token localmente em
+config.json. Nunca envie a chave nova por chat. O teste local não valida a
+conexão real do bot; primeiro envie /start ao bot no Telegram.
+
 TESTAR SO O ALERTA (sem Telegram)
 -----------------------------------
    Clique duas vezes em:  testar_alerta.bat

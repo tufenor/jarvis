@@ -916,3 +916,23 @@ Validação desta continuação:
 - `JARVIS.exe --servidor` respondeu `GET /api/saude` com HTTP 200;
 - execução GUI do `JARVIS.exe` respondeu ao status facial com `modelos: true`;
 - falta somente o cadastro presencial do rosto pelo usuário e o teste de desbloqueio diante da câmera.
+
+## Telegram: alertas de movimento e comandos limitados (23/10/2026)
+
+- A vigilância existente continua enviando alertas e vídeo quando o PIR detecta
+  movimento. Ela agora também inicia um polling de comandos Telegram no mesmo
+  processo, sem exigir encaminhamento de portas no roteador.
+- Comandos disponíveis no chat privado autorizado: `/ajuda`, `/status`,
+  `/luz_ligar`, `/luz_desligar` e `/luz_auto`. A placa é acessada por rotas
+  fixas e somente em endereço IPv4 privado configurado. Grupos, outros usuários
+  e texto/comandos arbitrários são ignorados ou recebem apenas a lista segura.
+  Não foram adicionados comandos de energia do PC.
+- Logs de falha do Telegram deixaram de registrar corpo de resposta ou exceção,
+  pois podem conter a URL autenticada e a chave do bot.
+- Validação local: 6 testes unitários específicos passaram; `compileall` dos
+  módulos alterados passou; `git diff --check` passou. Nenhuma chamada foi feita
+  ao Bot API e a conexão com o token real não foi validada.
+- Pendente antes do uso: a chave que foi colada na conversa deve ser revogada
+  no @BotFather; o usuário deve inserir a nova chave somente no `seguranca/config.json`
+  local (ignorado pelo Git), enviar `/start` ao bot e preencher/verificar o
+  `telegram_chat_id`. A alteração não muda Wi-Fi, modem ou configuração do PC.

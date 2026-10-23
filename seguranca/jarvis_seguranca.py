@@ -117,9 +117,10 @@ def enviar_telegram(cfg, texto, caminho_video=None):
         if resp.status_code == 200:
             log("Telegram: enviado")
             return True
-        log(f"Telegram: falhou ({resp.status_code}) {resp.text[:200]}")
-    except Exception as exc:
-        log(f"Telegram: erro {exc}")
+        log(f"Telegram: falhou (HTTP {resp.status_code})")
+    except Exception:
+        # Não registrar exceções de requests: elas podem incluir o token na URL.
+        log("Telegram: falha de conexão")
     return False
 
 
@@ -182,6 +183,12 @@ def eventos_http(cfg):
 # ------------------------------------------------------------------ main
 def main():
     cfg = carregar_config()
+    import threading
+    from telegram_control import ouvir_comandos
+    parar = threading.Event()
+    threading.Thread(target=ouvir_comandos, args=(cfg, parar),
+                     name="telegram-comandos", daemon=True).start()
+    log("Comandos Telegram ativos (somente chat privado autorizado)")
     modo = cfg.get("modo", "serial")
     cooldown = int(cfg.get("cooldown_segundos", 60))
     duracao = int(cfg.get("segundos_gravacao", 10))
