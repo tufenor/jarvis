@@ -890,3 +890,11 @@ ou no nome do Wi-Fi.
   configurar e iniciar o agente local, e então validar `/health` e o painel no
   Safari. Suspensão/desligamento real e despertar após suspensão continuam
   pendentes de teste controlado.
+## Continuação: estabilização local e skill Alexa (23/10/2026)
+
+- O relatório de emergência foi tratado como referência, sem executar o bloco amplo de encerramento de processos nem apagar configurações. O erro real no log era um BOM UTF-8 em `jarvis/config.json`; `jarvis/config.py` agora lê JSON com `utf-8-sig` e o BOM foi removido do arquivo local.
+- `loopback_cancellation` foi desligado no `config.json` para evitar as threads `soundcard` que geravam `data discontinuity in recording`. `microfones_simultaneos: false` agora é respeitado por `jarvis/__main__.py`, abrindo apenas a entrada configurada. A configuração de áudio foi lida e a importação de `jarvis`/`servidor` passou.
+- O início pós-login foi restaurado na chave `HKCU\\Software\\Microsoft\\Windows\\CurrentVersion\\Run` com `jarvis_fast.vbs`. Isso é pós-login do usuário; não altera o limite de segurança do Winlogon.
+- `compileall` de `jarvis`, `integracoes/alexa` e `firmware/micropython` passou. O teste amplo anterior da base registrou 230 testes `unittest` passando; nesta continuação foram repetidas as checagens de configuração e importação.
+- A Skill `JARVIS Pessoal` (`amzn1.ask.skill.0eea4fff-7f55-40e6-ab2a-6a201914e141`) está em desenvolvimento, com invocation name exatamente `jarvis`; o console mostrou build bem-sucedido com zero erros. O pacote sem credenciais foi regenerado em `integracoes/alexa/jarvis-alexa.zip`, usando a pasta `lambda/` exigida pelo importador.
+- A publicação do código hospedado ficou pendente porque o navegador embutido não entregou o seletor de arquivos; a tela de importação permanece aberta para seleção manual do ZIP. Não houve upload de segredo, conta de broker ou certificado. A ponte MQTT privada, o firmware ESP32 e o despertar físico por WoL continuam não validados.

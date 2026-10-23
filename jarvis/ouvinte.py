@@ -218,6 +218,8 @@ class Ouvinte:
         if not self.nomes_microfones:
             self.nomes_microfones = ["Microphone (Realtek(R) Audio)"]
         self.nome_microfone = self.nomes_microfones[0]
+        self.modo_microfone = "multi" if len(self.nomes_microfones) > 1 else "manual"
+        self.microfone_prioritario = None
         self.microfones_automaticos = bool(automatico)
         self.nome_modelo = modelo
         self.dispositivo = dispositivo
@@ -249,6 +251,7 @@ class Ouvinte:
                        "microfones": list(self.nomes_microfones),
                        "microfones_ativos": [], "erros_microfones": {},
                        "ultimo_microfone": None, "blocos_por_microfone": {},
+                       "modo_microfone": self.modo_microfone, "nivel": 0.0,
                        "fontes_cancelamento": [], "fontes_cancelamento_ativas": []}
 
     # ---- controle ----------------------------------------------------------
@@ -295,6 +298,8 @@ class Ouvinte:
             if nomes:
                 self.nomes_microfones = nomes
                 self.nome_microfone = nomes[0]
+                self.modo_microfone = "multi" if len(nomes) > 1 else "manual"
+                self.microfone_prioritario = None
                 self.filas_microfones = {
                     nome: queue.Queue(maxsize=8) for nome in nomes
                 }
@@ -321,6 +326,27 @@ class Ouvinte:
             # Folga para o eco da última sílaba sair da sala antes de voltar ao normal.
             time.sleep(0.25)
             self.falando.clear()
+
+    def trocar_microfone(self, nome):
+        """Escolhe uma fonte já aberta ou devolve a escolha ao modo multi.
+
+        A captura fica aberta para as fontes configuradas desde a inicialização.
+        Acrescentar uma entrada nova no meio do fluxo poderia deixá-la sem VAD;
+        por isso, um periférico novo entra na próxima inicialização do JARVIS.
+        """
+        if nome in (None, "", "multi"):
+            self.modo_microfone = "multi" if len(self.nomes_microfones) > 1 else "manual"
+            self.microfone_prioritario = None
+            self.estado["modo_microfone"] = self.modo_microfone
+            return True
+        if nome not in self.nomes_microfones:
+            return False
+        self.modo_microfone = "manual"
+        self.microfone_prioritario = nome
+        self.nome_microfone = nome
+        self.estado["modo_microfone"] = "manual"
+        self.estado["ultimo_microfone"] = nome
+        return True
 
     # ---- captura + VAD ----------------------------------------------------------
 
@@ -427,7 +453,12 @@ class Ouvinte:
             if len(candidatos) == 1:
                 nome, combinado = candidatos[0]
             else:
-                nome, combinado = max(candidatos, key=lambda item: energia_tipica(item[1]))
+                escolhidos = candidatos
+                if self.modo_microfone == "manual" and self.microfone_prioritario:
+                    manual = [item for item in candidatos if item[0] == self.microfone_prioritario]
+                    if manual:
+                        escolhidos = manual
+                nome, combinado = max(escolhidos, key=lambda item: energia_tipica(item[1]))
             self.estado["ultimo_microfone"] = nome
             try:
                 self.blocos.put_nowait(combinado)
@@ -465,8 +496,10 @@ class Ouvinte:
                 bloco = self.blocos.get(timeout=0.5)
             except queue.Empty:
                 continue
+            nivel = min(1.0, float(np.sqrt(np.mean(bloco ** 2))) * 12)
+            self.estado["nivel"] = nivel
             if self.ao_nivel:
-                self.ao_nivel(min(1.0, float(np.sqrt(np.mean(bloco ** 2))) * 12))
+                self.ao_nivel(nivel)
             p = vad(bloco)
 
             if self.falando.is_set():

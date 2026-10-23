@@ -158,6 +158,12 @@ def criar_app(config, placa=None, iniciar_vigias=True, cerebro=None, abrir=None,
     @contextlib.asynccontextmanager
     async def ciclo_de_vida(app):
         tarefas = []
+        app.state.ponte_alexa = None
+        if iniciar_vigias:
+            from .alexa import carregar_ponte
+            app.state.ponte_alexa = carregar_ponte(agente, painel)
+            if app.state.ponte_alexa:
+                tarefas.append(asyncio.create_task(app.state.ponte_alexa.executar()))
         painel.registrar("sistema", f"JARVIS iniciado — cérebro: {painel.cerebro['nome']}")
         if iniciar_vigias:
             if isinstance(agente, Agente):
@@ -184,6 +190,8 @@ def criar_app(config, placa=None, iniciar_vigias=True, cerebro=None, abrir=None,
         yield
         for t in tarefas:
             t.cancel()
+        if tarefas:
+            await asyncio.gather(*tarefas, return_exceptions=True)
         await agente.cancelar()
         await placa.fechar()
 
@@ -194,7 +202,8 @@ def criar_app(config, placa=None, iniciar_vigias=True, cerebro=None, abrir=None,
 
     LIVRES = {"/login", "/bloqueio", "/interface/login.css",
               "/interface/bloqueio.css", "/api/saude",
-              "/api/bloqueio/status", "/api/bloqueio/desbloquear"}
+              "/api/bloqueio/status", "/api/bloqueio/desbloquear",
+              "/api/bloqueio/microfones", "/api/bloqueio/microfone"}
     LEITURAS_DURANTE_BLOQUEIO = {"/api/saude", "/api/diagnostico",
                                  "/api/bloqueio/status", "/api/bloqueio/desbloquear"}
 
@@ -282,6 +291,54 @@ def criar_app(config, placa=None, iniciar_vigias=True, cerebro=None, abrir=None,
         painel.registrar("sistema", "Tela de bloqueio liberada por código local")
         await painel.publicar()
         return {"ok": True}
+
+    def retrato_audio(ouv):
+        estado = getattr(ouv, "estado", {})
+        return {
+            "microfones": list(getattr(ouv, "nomes_microfones", [])),
+            "modo": estado.get("modo_microfone", "manual"),
+            "selecionado": getattr(ouv, "microfone_prioritario", None),
+            "ultimo": estado.get("ultimo_microfone"),
+            "ativos": estado.get("microfones_ativos", []),
+            "nivel": estado.get("nivel", 0.0),
+        }
+
+    def obter_ouvinte():
+        ouv = getattr(agente, "ouvinte", None)
+        if not ouv:
+            raise HTTPException(503, "microfone ainda está iniciando")
+        return ouv
+
+    async def alterar_microfone(nome):
+        ouv = obter_ouvinte()
+        if not isinstance(nome, str):
+            raise HTTPException(400, "microfone não disponível")
+        if await asyncio.to_thread(ouv.trocar_microfone, nome):
+            painel.registrar("sistema", "Modo multi-microfone ativado" if nome == "multi"
+                             else f"Microfone alterado para: {nome}")
+            await painel.publicar()
+            return {"ok": True, **retrato_audio(ouv)}
+        raise HTTPException(400, "esse microfone exige reiniciar o JARVIS")
+
+    @app.get("/api/audio/microfones")
+    async def listar_microfones():
+        return retrato_audio(obter_ouvinte())
+
+    @app.post("/api/audio/microfone")
+    async def trocar_microfone(dados: dict):
+        return await alterar_microfone(dados.get("nome"))
+
+    @app.get("/api/bloqueio/microfones")
+    async def microfones_no_bloqueio(pedido: Request):
+        if endereco_de(pedido) not in LOCAIS:
+            raise HTTPException(403, "somente nesta máquina")
+        return retrato_audio(obter_ouvinte())
+
+    @app.post("/api/bloqueio/microfone")
+    async def trocar_microfone_no_bloqueio(dados: dict, pedido: Request):
+        if endereco_de(pedido) not in LOCAIS:
+            raise HTTPException(403, "somente nesta máquina")
+        return await alterar_microfone(dados.get("nome"))
 
     @app.websocket("/ws")
     async def canal(ws: WebSocket):

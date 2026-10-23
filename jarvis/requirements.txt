@@ -17,3 +17,4 @@ pyautogui
 pycaw
 send2trash
 yt-dlp
+paho-mqtt==2.1.0

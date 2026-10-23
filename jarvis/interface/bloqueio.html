@@ -1,11 +1,33 @@
 <!doctype html>
 <html lang="pt-BR">
 <head>
+
+<script id="jarvis-voice-unlock-bridge">
+(function () {
+  // O Ã¡udio real Ã© capturado pelo processo Python do JARVIS. A pÃ¡gina sÃ³ o
+  // controla e mostra seu nÃ­vel; capturar uma segunda vez aqui disputa o driver.
+  if (navigator.mediaDevices && !window.__jarvisPatchedGUM) {
+    window.__jarvisPatchedGUM = true;
+    navigator.mediaDevices.getUserMedia = function () {
+      return Promise.reject(new Error("O Ã¡udio Ã© controlado pelo JARVIS."));
+    };
+  }
+}());
+</script>
+
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <meta name="theme-color" content="#05070d">
-  <title>J.A.R.V.I.S. — secure session</title>
+  <title>J.A.R.V.I.S. â€” secure session</title>
   <link id="skin" rel="stylesheet" href="/interface/bloqueio.css">
+<script id="jarvis-tela2-mover">
+window.addEventListener('load', function() {
+  try {
+    var larguraTela1 = window.screen.availWidth || 1920;
+    window.moveTo(larguraTela1 + 10, 10);
+  } catch(e) {}
+});
+</script>
 </head>
 <body>
   <div class="scene" aria-hidden="true">
@@ -48,7 +70,7 @@
   <main class="lock-layout" aria-labelledby="titulo">
     <div class="eyebrow"><span>ACCESS CONTROL</span><i></i><span>JARVIS / 01</span></div>
 
-    <section class="core-stage" aria-label="Núcleo de segurança animado">
+    <section class="core-stage" aria-label="NÃºcleo de seguranÃ§a animado">
       <div class="orbit orbit-one"><span></span><span></span><span></span></div>
       <div class="orbit orbit-two"><span></span><span></span></div>
       <div class="core-halo"></div>
@@ -66,8 +88,8 @@
 
     <section class="title-block">
       <p class="overline">J.A.R.V.I.S. // AUTHENTICATION LAYER</p>
-      <h1 id="titulo">CONEXÃO <em>PROTEGIDA</em></h1>
-      <p class="subtitle">A sessão está isolada. O núcleo aguarda uma autorização do operador.</p>
+      <h1 id="titulo">CONEXÃƒO <em>PROTEGIDA</em></h1>
+      <p class="subtitle">A sessÃ£o estÃ¡ isolada. O nÃºcleo aguarda uma autorizaÃ§Ã£o do operador.</p>
     </section>
 
     <section class="access-card" aria-label="Desbloqueio do JARVIS">
@@ -83,8 +105,8 @@
         <span class="meter-value" id="meter-value">LISTENING</span>
       </div>
 
-      <p class="prompt"><span class="prompt-index">01</span> Diga <strong>“Jarvis, liberar tela”</strong> com sua voz cadastrada</p>
-      <div class="divider"><span>OU CÓDIGO LOCAL</span></div>
+      <p class="prompt"><span class="prompt-index">01</span> Diga <strong>â€œJarvis, liberar telaâ€</strong> com sua voz cadastrada</p>
+      <div class="divider"><span>OU CÃ“DIGO LOCAL</span></div>
 
       <form id="form-codigo" autocomplete="off" novalidate>
         <label for="codigo">NUMERIC ACCESS CHANNEL</label>
@@ -93,7 +115,7 @@
           <input id="codigo" name="codigo" type="password" inputmode="numeric"
                  pattern="[0-9]*" maxlength="64" autocomplete="off"
                  spellcheck="false" aria-describedby="mensagem" autofocus>
-          <span class="enter-hint">ENTER ↵</span>
+          <span class="enter-hint">ENTER â†µ</span>
         </div>
         <div class="field-meta"><span>ONLY DIGITS / BACKSPACE / ENTER</span><span id="contador">00 / 64</span></div>
       </form>
@@ -103,7 +125,7 @@
     <div class="bottom-readout" aria-hidden="true">
       <span><i class="tiny-dot"></i> LOCAL AUTHENTICATION</span>
       <span>NO REMOTE INPUT</span>
-      <span>© J.A.R.V.I.S. CORE</span>
+      <span>Â© J.A.R.V.I.S. CORE</span>
     </div>
   </main>
 
@@ -130,8 +152,8 @@
         if (classe) document.body.dataset.estado = classe;
       }
 
-      // A superfície não tem menus, arraste ou comandos de teclado. No campo
-      // de recuperação, só passam dígitos, apagar e Enter.
+      // A superfÃ­cie nÃ£o tem menus, arraste ou comandos de teclado. No campo
+      // de recuperaÃ§Ã£o, sÃ³ passam dÃ­gitos, apagar e Enter.
       ["contextmenu", "dragstart", "selectstart", "dblclick"].forEach(function (tipo) {
         document.addEventListener(tipo, function (ev) { ev.preventDefault(); }, true);
       });
@@ -177,16 +199,16 @@
       if (preview) {
         estado.textContent = "LOCAL PREVIEW";
         meterValue.textContent = "PREVIEW";
-        falarEstado("Pré-visualização local // abra pelo JARVIS para liberar", "preview");
+        falarEstado("PrÃ©-visualizaÃ§Ã£o local // abra pelo JARVIS para liberar", "preview");
       } else {
         fetch("/api/bloqueio/status").then(function (res) { return res.json(); }).then(function (info) {
           if (!info.codigo_configurado) {
             form.classList.add("indisponivel");
             codigo.disabled = true;
-            falarEstado("Código local não configurado // use a voz cadastrada", "waiting");
+            falarEstado("CÃ³digo local nÃ£o configurado // use a voz cadastrada", "waiting");
           }
         }).catch(function () {
-          falarEstado("Canal local aguardando conexão", "offline");
+          falarEstado("Canal local aguardando conexÃ£o", "offline");
         });
       }
 
@@ -194,12 +216,12 @@
         ev.preventDefault();
         var valor = codigo.value;
         if (!valor || preview) {
-          if (preview) falarEstado("Pré-visualização local // servidor não conectado", "preview");
+          if (preview) falarEstado("PrÃ©-visualizaÃ§Ã£o local // servidor nÃ£o conectado", "preview");
           return;
         }
         estado.textContent = "VERIFYING";
         meterValue.textContent = "CHECKING";
-        falarEstado("Validando canal numérico…", "checking");
+        falarEstado("Validando canal numÃ©ricoâ€¦", "checking");
         fetch("/api/bloqueio/desbloquear", {
           method: "POST", headers: { "Content-Type": "application/json" },
           body: JSON.stringify({ codigo: valor })
@@ -209,23 +231,23 @@
           if (resultado.ok) {
             estado.textContent = "ACCESS GRANTED";
             meterValue.textContent = "OPEN";
-            falarEstado("Tela liberada // sessão iniciada", "granted");
+            falarEstado("Tela liberada // sessÃ£o iniciada", "granted");
             document.body.classList.add("liberando");
             return;
           }
           codigo.value = ""; atualizarContador(); estado.textContent = "ACCESS DENIED";
           meterValue.textContent = "RETRY";
-          falarEstado(resultado.dados.detail || "Código local incorreto.", "denied");
+          falarEstado(resultado.dados.detail || "CÃ³digo local incorreto.", "denied");
           codigo.focus();
         }).catch(function () {
           estado.textContent = "CHANNEL ERROR";
           meterValue.textContent = "OFFLINE";
-          falarEstado("Não foi possível validar o canal local", "offline");
+          falarEstado("NÃ£o foi possÃ­vel validar o canal local", "offline");
         });
       });
 
-      // Movimento sutil do HUD e campo de partículas: não é um comando, apenas
-      // mantém a cena viva quando o operador move o mouse.
+      // Movimento sutil do HUD e campo de partÃ­culas: nÃ£o Ã© um comando, apenas
+      // mantÃ©m a cena viva quando o operador move o mouse.
       var campo = document.getElementById("campo");
       var contexto = campo.getContext("2d");
       var pontos = [];
@@ -268,6 +290,61 @@
         ponteiro.y = ev.clientY / Math.max(1, window.innerHeight);
       }, { passive: true });
       redimensionar(); requestAnimationFrame(desenhar);
+    }());
+  </script>
+<div id="jarvis-multimic-hud" style="position:fixed;bottom:18px;right:18px;z-index:9999;background:rgba(6,14,26,0.9);border:1px solid rgba(0,240,255,0.5);border-radius:10px;padding:10px 14px;font-family:monospace;color:#ccf6ff;min-width:260px;"><div style="display:flex;justify-content:space-between;font-size:11px;color:#00f0ff;margin-bottom:6px;"><span>AUDIO MANAGER // MULTI-MIC</span><span id="j-mic-badge">MULTI-SNR</span></div><select id="j-mic-sel" style="width:100%;background:#040a14;color:#e0faff;border:1px solid rgba(0,240,255,0.4);border-radius:5px;padding:5px;font-size:11px;margin-bottom:6px;"><option value="multi">âš¡ Multi-Microfone (Auto SNR / Failover)</option></select><div style="display:flex;align-items:center;gap:8px;font-size:10px;"><span>SINAL:</span><div style="flex:1;height:6px;background:#0a192f;border-radius:3px;overflow:hidden;"><div id="j-mic-bar" style="width:5%;height:100%;background:linear-gradient(90deg,#00f0ff,#00ff88);"></div></div><span id="j-mic-st">ATIVO</span></div></div><script>(function(){const sel=document.getElementById('j-mic-sel'),bar=document.getElementById('j-mic-bar'),st=document.getElementById('j-mic-st'),bd=document.getElementById('j-mic-badge');let str=null,ctx=null;async function init(){if(!navigator.mediaDevices)return;try{str=await navigator.mediaDevices.getUserMedia({audio:{echoCancellation:true,noiseSuppression:true,autoGainControl:true}});meter(str);const devs=await navigator.mediaDevices.enumerateDevices();sel.innerHTML='<option value="multi">âš¡ Multi-Microfone (Auto SNR / Failover)</option>';devs.filter(d=>d.kind==='audioinput').forEach((m,i)=>{const o=document.createElement('option');o.value=m.deviceId;o.textContent='ðŸŽ™ï¸ '+(m.label||'Microfone '+(i+1));sel.appendChild(o);});navigator.mediaDevices.ondevicechange=init;}catch(e){}}function meter(s){try{if(ctx)ctx.close();ctx=new(window.AudioContext||window.webkitAudioContext)();const src=ctx.createMediaStreamSource(s),an=ctx.createAnalyser();an.fftSize=256;src.connect(an);const d=new Uint8Array(an.frequencyBinCount);(function t(){an.getByteFrequencyData(d);let v=d.reduce((a,b)=>a+b,0)/d.length,p=Math.min(100,Math.max(4,Math.round((v/90)*100)));bar.style.width=p+'%';st.textContent=p>18?'VOZ DETECTADA':'ESCUTANDO';requestAnimationFrame(t);})();}catch(e){}}sel.onchange=async()=>{bd.textContent=sel.value==='multi'?'MULTI-SNR':'MANUAL';if(sel.value!=='multi'){if(str)str.getTracks().forEach(t=>t.stop());str=await navigator.mediaDevices.getUserMedia({audio:{deviceId:{exact:sel.value},echoCancellation:true,noiseSuppression:true,autoGainControl:true}});meter(str);}};init();})();</script>
+  <script id="jarvis-audio-real">
+    (function () {
+      var seletor = document.getElementById("j-mic-sel");
+      var barra = document.getElementById("j-mic-bar");
+      var estado = document.getElementById("j-mic-st");
+      var etiqueta = document.getElementById("j-mic-badge");
+      if (!seletor || !barra || !estado || !etiqueta) return;
+
+      function preencher(info) {
+        var anterior = seletor.value;
+        seletor.innerHTML = "";
+        var multi = document.createElement("option");
+        multi.value = "multi";
+        multi.textContent = "âš¡ Multi-Microfone (melhor sinal)";
+        seletor.appendChild(multi);
+        (info.microfones || []).forEach(function (nome) {
+          var opcao = document.createElement("option");
+          opcao.value = nome;
+          opcao.textContent = "ðŸŽ™ï¸ " + nome;
+          seletor.appendChild(opcao);
+        });
+        seletor.value = info.modo === "manual" && info.selecionado ? info.selecionado : "multi";
+        if (seletor.value === "") seletor.value = anterior || "multi";
+        var nivel = Math.max(4, Math.min(100, Math.round((info.nivel || 0) * 100)));
+        barra.style.width = nivel + "%";
+        etiqueta.textContent = info.modo === "manual" ? "MANUAL" : "MULTI-SNR";
+        estado.textContent = (info.ativos || []).length ?
+          (nivel > 18 ? "VOZ DETECTADA" : "ESCUTANDO") : "INICIANDO";
+      }
+
+      function consultar() {
+        return fetch("/api/bloqueio/microfones", {cache: "no-store"})
+          .then(function (r) { if (!r.ok) throw new Error("Ã¡udio indisponÃ­vel"); return r.json(); })
+          .then(preencher)
+          .catch(function () { estado.textContent = "AGUARDANDO JARVIS"; });
+      }
+
+      seletor.addEventListener("change", function () {
+        estado.textContent = "TROCANDO";
+        fetch("/api/bloqueio/microfone", {
+          method: "POST",
+          headers: {"Content-Type": "application/json"},
+          body: JSON.stringify({nome: seletor.value})
+        }).then(function (r) {
+          if (!r.ok) throw new Error("troca recusada");
+          return r.json();
+        }).then(preencher).catch(function () {
+          estado.textContent = "REINICIE PARA NOVO MICROFONE";
+        });
+      });
+      consultar();
+      window.setInterval(consultar, 800);
     }());
   </script>
 </body>

@@ -136,9 +136,11 @@ def inicializar_audio_em_background(config, app):
             voz = Fala(v["modelo"], velocidade=v["velocidade"], efeito=v["efeito"],
                        gravidade=v.get("gravidade", 1.0))
             m = config["microfone"]
+            usar_multiplos = bool(config.get("microfones_simultaneos", False))
+            microfones = m.get("nomes") if usar_multiplos else [m.get("nome")]
             ouvinte = Ouvinte(
                 ao_texto=lambda *a: None, microfone=m.get("nome"),
-                microfones=m.get("nomes"), automatico=m.get("automatico", False),
+                microfones=microfones, automatico=m.get("automatico", False) and usar_multiplos,
                 modelo=m["whisper"],
                 beam=m.get("beam", 5),
                 dica=montar_dica(config.get("programas", {}), _nomes_de_skills()),
@@ -152,15 +154,21 @@ def inicializar_audio_em_background(config, app):
             except Exception as exc:
                 # Sem o modelo de voz, o código local continua disponível.
                 logging.warning("reconhecimento de voz desligado: %s", exc)
-            if config.get("ambiente", {}).get("ignorar_audio_do_pc", True):
+            ambiente = config.get("ambiente", {})
+            usar_loopback = config.get(
+                "loopback_cancellation", ambiente.get("ignorar_audio_do_pc", True)
+            )
+            if usar_loopback:
                 from .ambiente import AudioDoPC, FiltroDeOrigem
                 audio_do_pc = AudioDoPC(
-                    alto_falantes=config.get("ambiente", {}).get("alto_falantes")
+                    alto_falantes=ambiente.get("alto_falantes")
                 )
                 audio_do_pc.iniciar()
                 ouvinte.filtro_origem = FiltroDeOrigem(audio_do_pc)
                 ouvinte.estado["fontes_cancelamento"] = list(audio_do_pc.nomes_fontes)
                 ouvinte.estado["fontes_cancelamento_ativas"] = list(audio_do_pc.fontes_ativas)
+            else:
+                logging.info("Loopback de áudio desativado pela configuração")
         except Exception:
             logging.exception("voz e microfone não puderam ser carregados")
             return

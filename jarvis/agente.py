@@ -11,11 +11,14 @@ import re
 import threading
 import time
 import unicodedata
+from contextvars import ContextVar
 
 from .cerebro import Chamada, Resultado
 from .ferramentas import ErroFerramenta, validar
 from .narrador import Narrador
 from .simulador import AgenteSimulado
+
+ORIGEM_PEDIDO = ContextVar("origem_pedido", default="local")
 
 MAX_RODADAS = 5            # cérebro ↔ ferramentas por pedido; evita laço infinito
 VALIDADE_CONFIRMACAO_S = 60
@@ -423,7 +426,7 @@ class Agente(AgenteSimulado):
 
     def _confirmar_escuta(self):
         """Toque imediato de "ouvi": a espera pelo modelo deixa de parecer travada."""
-        if self.voz and self.audio_bip is not None:
+        if ORIGEM_PEDIDO.get() == "local" and self.voz and self.audio_bip is not None:
             threading.Thread(target=self.voz.tocar_paralelo, args=(self.audio_bip,), daemon=True).start()
 
     def _iniciar(self, corrotina):
@@ -453,6 +456,9 @@ class Agente(AgenteSimulado):
             self.painel.registrar("sistema", "Confirmação expirou; nada foi feito")
 
         if self.pendente:
+            if self.pendente.get("origem", "local") != ORIGEM_PEDIDO.get():
+                await self._responder("Confirme ou cancele o pedido no mesmo canal em que ele foi feito.")
+                return
             await self._resolver_confirmacao(texto)
             return
 
@@ -559,7 +565,8 @@ class Agente(AgenteSimulado):
 
             perigosas = [c for c in passo.chamadas if self.ferramentas[c.nome].perigosa]
             if perigosas:
-                self.pendente = {"chamadas": passo.chamadas, "marca": marca, "quando": time.monotonic()}
+                self.pendente = {"chamadas": passo.chamadas, "marca": marca,
+                                 "quando": time.monotonic(), "origem": ORIGEM_PEDIDO.get()}
                 pergunta = await self.ferramentas[perigosas[0].nome].perguntar(perigosas[0].argumentos)
                 self.painel.registrar("sistema", f"Aguardando confirmação: {perigosas[0].nome}")
                 await self._responder(pergunta + " Diga sim ou não.", detalhe_final="aguardando confirmação")
@@ -684,7 +691,7 @@ class Agente(AgenteSimulado):
 
     def _abrir_narrador(self):
         """Prepara a fala em fluxo. Devolve o callback de texto, ou None sem voz."""
-        if not self.voz:
+        if ORIGEM_PEDIDO.get() != "local" or not self.voz:
             return None
 
         async def respondendo():
@@ -717,6 +724,10 @@ class Agente(AgenteSimulado):
         self.painel.agente["ultima_resposta"] = texto
         self.painel.registrar("resposta", texto)
         self.ultima_atividade = time.monotonic()
+        if ORIGEM_PEDIDO.get() != "local":
+            # O Echo fala a resposta; não duplicar no alto-falante do notebook.
+            await self._mudar("repouso", detalhe_final)
+            return
         if self.voz:
             ja_falado = await self._fechar_narrador()
             if ja_falado.strip() and mesma_fala(ja_falado, texto):
