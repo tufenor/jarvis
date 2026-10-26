@@ -398,6 +398,13 @@ ultimo_led = time.ticks_ms()
 ultimo_pir = time.ticks_ms()
 ultima_checagem_wifi = time.ticks_ms()
 
+# Sem o arquivo local de pareamento, a ponte permanece desligada.
+try:
+    from alexa_wake import iniciar as iniciar_alexa
+    iniciar_alexa(acordar_pc)
+except ImportError:
+    pass
+
 while True:
     atender(server, ip, conectado)
 

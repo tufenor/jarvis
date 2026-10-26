@@ -199,6 +199,8 @@ def criar_app(config, placa=None, iniciar_vigias=True, cerebro=None, abrir=None,
     app.state.painel = painel
     app.state.agente = agente
     app.state.acesso = acesso
+    # `skills` fica em `agente.skills` quando ele é o Agente real; no simulado é None.
+    app.state.skills = getattr(agente, "skills", None)
     if rosto is None and config.get("reconhecimento_facial", {}).get("ativar", False):
         try:
             from .rosto import AutenticadorFacial
@@ -398,8 +400,9 @@ def criar_app(config, placa=None, iniciar_vigias=True, cerebro=None, abrir=None,
         return [
             {"nome": f.nome, "descricao": f.descricao, "argumentos": f.esquema(),
              "perigosa": f.perigosa,
-             "skill": (skills.dona_da_ferramenta(f.nome).nome
-                       if skills.dona_da_ferramenta(f.nome) else "base")}
+             "skill": (app.state.skills.dona_da_ferramenta(f.nome).nome
+                       if app.state.skills and app.state.skills.dona_da_ferramenta(f.nome)
+                       else "base")}
             for f in agente.ferramentas.values()
         ]
 

@@ -970,3 +970,33 @@ Validação desta correção:
   voz disponíveis;
 - token e `chat_id` do Telegram permanecem pendentes por exigirem valores da
   conta do usuário; nenhuma credencial foi inventada, exibida ou enviada.
+
+## Conector MCP para o Claude Desktop (26/10/2026)
+
+`jarvis/mcp_servidor.py`: 4 ferramentas que o Claude Desktop vê:
+`listar_ferramentas`, `executar`, `falar`, `estado`. Cada uma vira HTTP para o
+JARVIS local (não é segundo processo).
+
+Rotas novas no servidor: `GET /api/ferramentas` (o que o JARVIS pode fazer),
+`POST /api/ferramenta/{nome}` (roda sem passar pelo cérebro), `GET /api/estado`
+(retrato do painel). As duas primeiras recusam ferramenta perigosa (403): a
+confirmação do JARVIS é falada, e o Desktop não pode dar "sim" pelo usuário.
+
+BUG MEU achado durante o teste real: `app.state.skills = skills` falhava, porque
+`skills` só vive dentro de `criar_agente`. Agora vai de `getattr(agente, "skills", None)`
+e as rotas tratam `None` (modo simulado).
+
+TESTADO: 43 ferramentas listadas, hora_e_data via MCP funciona, suspender_pc
+recusado (403), inexistente recusada (404). Passo a passo em `docs/MCP.md`.
+
+## Captação 36% melhor + voz mais grave (26/10/2026)
+Minha medição anterior estava viciada (frases quase idênticas à dica). Com frases
+reais fora da dica: 14,1% → 9,0% só mudando o tratamento do áudio de pico para
+RMS robusto a estalos. `energia_tipica` usa mediana dos blocos com som e corte do
+percentil 90, não do máximo.
+
+`fala.engrossar()` baixa o tom sem mudar duração nem perder qualidade (síntese
+sai mais rápida, áudio é esticado de volta). Padrão novo: cadu + gravidade 0.93
+(125 Hz). 4 amostras em amostras_voz/ para o usuário escolher.
+
+- 240 testes passando.
