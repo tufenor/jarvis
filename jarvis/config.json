@@ -42,10 +42,9 @@
   "microfone": {
     "nome": "Microphone (Realtek(R) Audio)",
     "nomes": [
-      "Microphone (Realtek(R) Audio)",
-      "Microphone (Intelbras CAM HD 720p)"
+      "Microphone (Realtek(R) Audio)"
     ],
-    "automatico": true,
+    "automatico": false,
     "whisper": "medium",
     "beam": 5,
     "confianca_minima": -1.0
