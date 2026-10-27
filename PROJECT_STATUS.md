@@ -1000,3 +1000,21 @@ sai mais rápida, áudio é esticado de volta). Padrão novo: cadu + gravidade 0
 (125 Hz). 4 amostras em amostras_voz/ para o usuário escolher.
 
 - 240 testes passando.
+
+## Alexa: pacote hospedado configurável (27/10/2026)
+
+- `integracoes/alexa/preparar.py` agora oferece `--empacotar-hosted`, gerando
+  `alexa-hosted-code-configurado.zip` somente quando o `config_local.json`
+  privado existe. O ZIP inclui o código da Lambda, MQTT, protocolo e a
+  configuração local necessária para a Skill não responder como “não
+  configurada”. O artefato permanece ignorado pelo Git.
+- A Skill ainda depende da configuração privada do broker MQTT, do ID de
+  usuário Alexa e do deploy/teste no console. Sem esses valores não é possível
+  provar o caminho Alexa → MQTT → ESP32 → despertar do PC.
+
+Validação desta continuação:
+
+- 240 testes `unittest` passando;
+- `py_compile` do empacotador passou;
+- o empacotador recusa corretamente a criação do ZIP quando os segredos ainda
+  não foram configurados.

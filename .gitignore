@@ -23,4 +23,5 @@ dados/
 integracoes/alexa/config_local.json
 integracoes/alexa/privado/
 integracoes/alexa/*.zip
+integracoes/alexa/*configurado*.zip
 skills/__pycache__/

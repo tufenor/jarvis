@@ -79,18 +79,50 @@ def empacotar():
     print("Pacote sem segredos criado em: " + str(destino))
 
 
+def empacotar_hosted():
+    """Gera o ZIP que pode ser enviado ao editor de código da Alexa.
+
+    O arquivo privado é incluído somente neste artefato local e nunca entra no
+    pacote público da skill nem no Git.
+    """
+    config = PRIVADO / "config_local.json"
+    if not config.is_file():
+        raise SystemExit(
+            "Configuração privada ausente. Execute primeiro --preparar "
+            "nesta máquina; nenhuma credencial deve ser enviada pelo chat."
+        )
+    destino = PASTA / "alexa-hosted-code-configurado.zip"
+    arquivos = {
+        PASTA / "lambda_function.py": "lambda_function.py",
+        PASTA / "mqtt_conexao.py": "mqtt_conexao.py",
+        PASTA / "requirements.txt": "requirements.txt",
+        RAIZ / "jarvis" / "alexa_protocolo.py": "alexa_protocolo.py",
+        config: "config_local.json",
+    }
+    with zipfile.ZipFile(destino, "w", zipfile.ZIP_DEFLATED) as pacote:
+        for origem, dentro in arquivos.items():
+            if not origem.is_file():
+                raise SystemExit("Arquivo ausente para o pacote: " + str(origem))
+            pacote.write(origem, dentro)
+    print("Pacote hospedado configurado criado em: " + str(destino))
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--preparar", action="store_true", help="gera arquivos privados localmente")
     parser.add_argument("--empacotar", action="store_true", help="gera o ZIP sem credenciais")
+    parser.add_argument("--empacotar-hosted", action="store_true",
+                        help="gera o ZIP do código hospedado incluindo a configuração privada local")
     argumentos = parser.parse_args()
-    if not argumentos.preparar and not argumentos.empacotar:
+    if not argumentos.preparar and not argumentos.empacotar and not argumentos.empacotar_hosted:
         parser.print_help()
         return
     if argumentos.preparar:
         preparar()
     if argumentos.empacotar:
         empacotar()
+    if argumentos.empacotar_hosted:
+        empacotar_hosted()
 
 
 if __name__ == "__main__":

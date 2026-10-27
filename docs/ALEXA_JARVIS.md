@@ -66,10 +66,16 @@ certificado. Ele reinicia a placa no final.
    `mqtt_conexao.py` e `alexa_protocolo.py` que estão no pacote
    `integracoes/alexa/jarvis-alexa.zip`; mantenha `requirements.txt` com
    `paho-mqtt==2.1.0`.
-3. Copie localmente o arquivo privado `integracoes/alexa/privado/config_local.json`
-   como `lambda/config_local.json` no editor da skill e faça o deploy. Ele tem
-   credenciais e chaves; essa etapa exige que a pessoa que controla a conta
-   confira o destino antes do upload.
+3. Depois de preparar os segredos, gere o pacote do código hospedado diretamente
+   no computador:
+
+   ```powershell
+   .venv\Scripts\python.exe -m integracoes.alexa.preparar --empacotar-hosted
+   ```
+
+   Envie `integracoes/alexa/alexa-hosted-code-configurado.zip` na aba **Code**
+   e faça o deploy. Esse ZIP inclui `config_local.json`, que contém credenciais
+   e chaves; confirme o destino antes do upload e não o compartilhe.
 4. Reinicie o JARVIS no Windows após o arquivo `dados/alexa.json` existir.
 
 O ID da skill aparece no cabeçalho da configuração da skill. O ID de usuário
