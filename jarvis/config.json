@@ -50,7 +50,7 @@
     "confianca_minima": -1.0
   },
   "janela": {
-    "tela_chamada": 0,
+    "tela_chamada": 1,
     "tela_repouso": 1,
     "repouso_apos_s": 15
   },
