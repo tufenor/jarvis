@@ -90,7 +90,7 @@
   "monitor_alvo": 2,
   "screen_offset_x": 1920,
   "reconhecimento_facial": {
-    "ativar": true,
+    "ativar": false,
     "nome": "Gabriel",
     "camera": 0,
     "limiar": 0.363,
