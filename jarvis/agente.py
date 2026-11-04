@@ -388,6 +388,17 @@ class Agente(AgenteSimulado):
         if self.pendente:
             self.cerebro.desfazer(self.pendente["marca"])
             self.pendente = None
+        # Fecha o narrador aqui também: no shutdown do app, super().cancelar()
+        # não é suficiente — o loop asyncio é destruído com a tarefa viva, e
+        # o log fica com "Task was destroyed but it is pending".
+        if self.narrador:
+            self.narrador.cancelar()
+            try:
+                if self.narrador.tarefa:
+                    await self.narrador.tarefa
+            except (asyncio.CancelledError, Exception):
+                pass
+            self.narrador = None
         await super().cancelar()
 
     async def perguntar_sim_nao(self, pergunta, timeout_s=5):

@@ -52,7 +52,7 @@
   "janela": {
     "tela_chamada": 0,
     "tela_repouso": 1,
-    "repouso_apos_s": 60
+    "repouso_apos_s": 15
   },
   "bloqueio_pos_login": {
     "ativar": false,
@@ -61,7 +61,8 @@
     "vozes_permitidas": []
   },
   "conversa": {
-    "aberta_s": 12
+    "aberta_s": 12,
+    "exigir_voz_conhecida": true
   },
   "boas_vindas": {
     "ativar": true,
@@ -83,8 +84,8 @@
   "loopback_cancellation": false,
   "vad_mode": 2,
   "microfones_simultaneos": false,
-  "energy_threshold": 25,
-  "vad_rms_min": 0.0002,
+  "energy_threshold": 10,
+  "vad_rms_min": 0.0001,
   "vad_snr_threshold_db": 1.2,
   "sensibilidade": "maxima",
   "monitor_alvo": 2,
