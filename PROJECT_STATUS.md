@@ -1018,3 +1018,31 @@ Validação desta continuação:
 - `py_compile` do empacotador passou;
 - o empacotador recusa corretamente a criação do ZIP quando os segredos ainda
   não foram configurados.
+
+## Microfone Realtek morto, Intelbras assume (04/11/2026)
+
+DESCOBERTO: o Realtek estava fixado como principal, mas na realidade estava
+CAPTANDO SILÊNCIO ABSOLUTO em todas as três APIs de áudio do Windows (MME,
+DirectSound, WASAPI) — pico 0.0013, ruído elétrico puro. O Windows diz que
+o volume dele está em 100% e não está mudo, mas o hardware ou o driver
+pararam de funcionar.
+
+Como o Realtek era o único na lista e sem "automatico", o JARVIS captava
+18.962 blocos de silêncio e nunca disparava nenhum trecho como fala.
+Diagnóstico: `trechos: 0`, `nivel: 0.002`, `blocos_por_microfone: 18962`.
+
+TESTE DIRETO (sounddevice, falando no microfone):
+- Realtek MME/DirectSound/WASAPI: pico 0.0013 (silêncio)
+- Intelbras MME: pico 0.0155 (baixo mas vivo)
+
+TROCADO: microfone principal agora é o Intelbras CAM HD 720p. Baixei
+`vad_rms_min` de 0.0004 para 0.0002 porque o Intelbras capta em volume
+baixo (é câmera, mic longe da boca).
+
+CONFIRMADO NO APP: 735 blocos captados, 3 trechos detectados como fala, 3
+transcrições feitas. Última transcrição: "Abre para mim Prime Video."
+
+PENDENTE PARA O USUÁRIO: se quiser voltar a usar o Realtek, precisa
+investigar driver/hardware. Alternativas: AirPods Pro (já aparecem na
+lista), headset USB. O Intelbras funciona, mas por ser câmera a qualidade
+é limitada; voz mais distante do mic vai piorar a transcrição.

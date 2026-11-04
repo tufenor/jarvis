@@ -40,9 +40,9 @@
     "gravidade": 0.94
   },
   "microfone": {
-    "nome": "Microphone (Realtek(R) Audio)",
+    "nome": "Microphone (Intelbras CAM HD 720p)",
     "nomes": [
-      "Microphone (Realtek(R) Audio)"
+      "Microphone (Intelbras CAM HD 720p)"
     ],
     "automatico": false,
     "whisper": "medium",
@@ -84,7 +84,7 @@
   "vad_mode": 2,
   "microfones_simultaneos": false,
   "energy_threshold": 25,
-  "vad_rms_min": 0.0004,
+  "vad_rms_min": 0.0002,
   "vad_snr_threshold_db": 1.2,
   "sensibilidade": "maxima",
   "monitor_alvo": 2,
