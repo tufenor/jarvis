@@ -1138,3 +1138,12 @@ lista), headset USB. O Intelbras funciona, mas por ser câmera a qualidade
   foi persistida; por isso o Google respondeu `403 access_denied`.
 - A inclusão foi salva novamente e a tela agora confirma `1 usuário (1 de
   teste, 0 outros)` no projeto JARVIS.
+
+### Autorização Google concluída (05/11/2026)
+
+- O token OAuth foi criado em `C:\JARVIS\dados\google_token.json` com
+  refresh token e os cinco escopos atuais.
+- Teste de leitura do Drive concluído pelo servidor local; uma busca de
+  verificação retornou corretamente nenhum arquivo.
+- O índice local de documentos ainda não foi criado: falta escolher uma pasta
+  autorizada do Drive para evitar indexar todo o conteúdo pessoal por padrão.
