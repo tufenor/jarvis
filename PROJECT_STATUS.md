@@ -1110,3 +1110,14 @@ lista), headset USB. O Intelbras funciona, mas por ser câmera a qualidade
 - O login e o consentimento devem ser feitos manualmente pelo usuário. Depois,
   o comando `Jarvis, autoriza o Google` cria/renova
   `C:\JARVIS\dados\google_token.json`; esses arquivos permanecem fora do Git.
+
+### OAuth configurado (05/11/2026)
+
+- Tela de consentimento criada como aplicativo externo, com `JARVIS` e
+  `tufenor@gmail.com` como contato.
+- `tufenor@gmail.com` foi adicionado como usuário de teste.
+- Cliente OAuth para aplicativo de computador criado e o JSON foi salvo em
+  `C:\JARVIS\dados\google_credenciais.json` (409 bytes; conteúdo não foi
+  exibido nem registrado).
+- Ainda falta executar a autorização interativa pelo próprio usuário para
+  gerar `google_token.json`.
