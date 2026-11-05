@@ -1082,3 +1082,7 @@ lista), headset USB. O Intelbras funciona, mas por ser câmera a qualidade
   A alteração será carregada no próximo reinício do JARVIS; o modelo de voz
   continua sendo o `medium` local. Uma troca para `large-v3-turbo` exige baixar
   um modelo adicional e ainda não foi feita.
+- Após o primeiro reinício, um trecho vazio recebeu texto da própria dica do
+  Whisper. O prompt foi reduzido a uma frase neutra e o vocabulário ficou
+  somente em `hotwords`; depois do segundo reinício o diagnóstico permaneceu
+  com zero trechos falsos e Whisper pronto na GPU.

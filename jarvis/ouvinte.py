@@ -612,7 +612,10 @@ class Ouvinte:
                 compression_ratio_threshold=self.compressao_maxima,
                 log_prob_threshold=-1.0, no_speech_threshold=self.sem_fala_maxima,
                 suppress_blank=True, without_timestamps=True,
-                initial_prompt=self.dica, hotwords=self.dica,
+                # A lista de comandos ajuda como hotwords, mas no prompt inicial
+                # ela pode reaparecer como se tivesse sido falada no silêncio.
+                initial_prompt="Transcrição de fala espontânea em português brasileiro.",
+                hotwords=self.dica,
             )
             segmentos = list(segmentos)
             texto = " ".join(s.text for s in segmentos).strip()
