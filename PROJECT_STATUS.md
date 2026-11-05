@@ -1121,3 +1121,13 @@ lista), headset USB. O Intelbras funciona, mas por ser câmera a qualidade
   exibido nem registrado).
 - Ainda falta executar a autorização interativa pelo próprio usuário para
   gerar `google_token.json`.
+
+### Correção do pedido OAuth (05/11/2026)
+
+- O Google recusou a primeira autorização porque o pedido combinava os
+  escopos incompatíveis `drive.file` e `youtube.readonly`.
+- O JARVIS agora solicita somente `drive.readonly` para o Drive; a ferramenta
+  de backup de memória no Drive foi retirada do conjunto ativo. Agenda, Gmail,
+  YouTube (leitura) e Drive (busca/abertura) continuam no pedido.
+- Validação local: 262 testes passaram e o conjunto de escopos não contém mais
+  `drive.file`.
