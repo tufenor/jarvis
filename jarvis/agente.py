@@ -13,6 +13,7 @@ import time
 import unicodedata
 from contextvars import ContextVar
 
+from . import dizeres
 from .cerebro import Chamada, Resultado
 from .ferramentas import ErroFerramenta, validar
 from .narrador import Narrador
@@ -28,6 +29,8 @@ PALAVRAS_SIM = {"sim", "confirmo", "confirma", "confirmado", "pode", "claro", "i
 PALAVRAS_NAO = {"nao", "nem", "negativo", "nunca"}
 
 NAO_ENTENDI = "Não entendi o pedido com segurança. Pode repetir de outro jeito?"
+# Para variação: usar `dizeres.escolher('nao_entendi')`. A constante fica para
+# compatibilidade com testes antigos que comparam a string exata.
 
 # Ferramentas que põem alguma coisa na tela: o que foi aberto fica na tela de
 # chamada e o JARVIS se recolhe para a outra, para não tampar o que o usuário pediu.
@@ -35,8 +38,11 @@ ABREM_NA_TELA = {"abrir_programa", "abrir_site", "pesquisar_na_web", "abrir_arqu
                  "tocar_no_youtube", "abrir_do_drive", "capturar_tela"}
 
 CONVERSA_ABERTA_S = 30   # conversa segue aberta (sem repetir "Jarvis") até esse silêncio
+DIARIO_ESCUTA_S = 300    # modo diário: até cinco minutos entre trechos
 
 ENCERRAR = re.compile(r"\b(obrigad[oa]|pode ir|dispensado|tchau|valeu|so isso|e so isso|encerra(r)? (a )?conversa)\b")
+DIARIO_INICIAR = re.compile(r"\b(?:iniciar|abrir|comecar|comeca|modo|fazer|escrever|anotar)\s+(?:o\s+)?diario\b|\bdiario\s+(?:aberto|ligado)\b")
+DIARIO_ENCERRAR = re.compile(r"\b(?:encerrar|fechar|terminar|parar|salvar|concluir)\s+(?:o\s+)?diario\b|\bdiario\s+(?:encerrado|fechado|terminado)\b")
 APRENDER_VOZ = re.compile(r"\b(aprend[ea]|cadastr[ae]|grav[ae]|memoriz[ae]|conhec[ae])\b.*\bvoz\b")
 ESQUECER_VOZ = re.compile(r"\b(esquec[ea]|apag[ae]|remov[ae]|delet[ae])\b.*\bvoz\b")
 QUEM_SOU = re.compile(r"\bquem (sou eu|e que esta falando|esta falando|ta falando|fala)\b")
@@ -92,6 +98,9 @@ def sem_acento(texto):
 def comando_rapido(texto):
     """Reconhece apenas consultas curtas atendidas por ferramentas existentes."""
     limpo = sem_acento(texto.lower()).strip()
+    # Pelo /api/comando o texto chega inteiro ("jarvis, que horas são?"); pela
+    # voz já vem só o pedido. Aqui descasco o chamado se ele vier junto.
+    limpo = re.sub(r"^(?:ei\s+|oi\s+|ola\s+)?jarvis[\s,:.-]+", "", limpo)
     limpo = re.sub(r"[\s?!.,;:]+$", "", limpo).strip()
     for padrao, ferramenta in COMANDOS_RAPIDOS:
         if padrao.fullmatch(limpo):
@@ -126,7 +135,9 @@ def resposta_sim_nao(texto):
 
 class Agente(AgenteSimulado):
     def __init__(self, painel, cerebro, ferramentas, voz=None, ouvinte=None, janela=None,
-                 conversa_s=CONVERSA_ABERTA_S, skills=None, exigir_voz_conhecida=False):
+                 conversa_s=CONVERSA_ABERTA_S, skills=None, exigir_voz_conhecida=False,
+                 memoria=None, diario=None, diario_s=DIARIO_ESCUTA_S,
+                 exigir_chamado_a_cada_frase=False):
         super().__init__(painel)
         self.cerebro = cerebro
         self.ferramentas = ferramentas
@@ -134,10 +145,17 @@ class Agente(AgenteSimulado):
         self.ouvinte = ouvinte
         self.janela = janela
         self.skills = skills
+        self.memoria = memoria
+        self.diario = diario
+        self.diario_s = max(30.0, float(diario_s))
+        self.diario_sessao = None
         self.locutores = getattr(ouvinte, "locutores", None)
         self.conversa_s = conversa_s
         # Com vozes cadastradas, conversa entre pessoas (e TV) deixa de virar pedido.
         self.exigir_voz_conhecida = exigir_voz_conhecida
+        # Em ambientes com TV, Alexa ou eco, cada frase normal precisa começar
+        # por "Jarvis". Diário e confirmações continuam sendo fluxos locais.
+        self.exigir_chamado_a_cada_frase = bool(exigir_chamado_a_cada_frase)
         self.pendente = None
         self.ultimo_pedido = 0.0
         # Conversa aberta: depois do primeiro "Jarvis", o microfone segue valendo
@@ -172,6 +190,9 @@ class Agente(AgenteSimulado):
     async def _preparar_voz(self):
         if self.voz:
             # Pré-sintetiza a resposta ao chamado: ela precisa sair na hora.
+            # Pré-sintetiza a resposta ao chamado: ela precisa sair na hora.
+            # O audio_chamado é só um dos jeitos de dizer "sim" — o fluxo
+            # normal usa `dizeres.escolher('atender_chamado')` por voz.
             self.audio_chamado = await asyncio.to_thread(self.voz.sintetizar, "Pois não, senhor?")
             from .fala import bip
             self.audio_bip = bip(self.voz.sr)
@@ -201,17 +222,24 @@ class Agente(AgenteSimulado):
 
     def _renovar_conversa(self, dono=None):
         dono = dono or (self.conversa or {}).get("dono")
-        self.conversa = {"dono": dono, "ate": time.monotonic() + self.conversa_s}
+        duracao = self.diario_s if self.diario_sessao is not None else self.conversa_s
+        self.conversa = {"dono": dono, "ate": time.monotonic() + duracao}
 
     async def _fechar_conversa_quando_parada(self):
         while self.conversa_ativa():
             await asyncio.sleep(max(0.2, self.conversa["ate"] - time.monotonic()))
+        if self.diario_sessao:
+            await self._encerrar_diario("tempo de escuta encerrado")
+            return
         if self.conversa and self.painel.agente["estado"] == "ouvindo":
             self.conversa = None
             await self._mudar("repouso", "aguardando comando")
 
     async def _ouvindo_em_conversa(self):
-        await self._mudar("ouvindo", "conversa aberta — pode falar sem dizer Jarvis")
+        detalhe = ("aguardando novo chamado — diga Jarvis novamente"
+                   if self.exigir_chamado_a_cada_frase
+                   else "conversa aberta — pode falar sem dizer Jarvis")
+        await self._mudar("ouvindo", detalhe)
         asyncio.ensure_future(self._fechar_conversa_quando_parada())
 
     async def _tratar_bloqueio(self, texto, falante=None):
@@ -243,12 +271,28 @@ class Agente(AgenteSimulado):
                 self.pergunta_ativa.set_result(texto.strip())
             return
         chamou, pedido = separar_chamado(texto)
+        vozes_cadastradas = bool(self.locutores and self.locutores.nomes())
+        if (self.exigir_voz_conhecida and vozes_cadastradas
+                and falante is None and not self.cadastro):
+            self.painel.registrar(
+                "sistema",
+                "Fala ignorada: voz não cadastrada (possível TV, Alexa, vídeo ou eco do JARVIS)"
+            )
+            return
+        if (self.exigir_chamado_a_cada_frase and not chamou and not self.pendente
+                and not self.cadastro and not self.diario_sessao):
+            self.conversa = None
+            self.painel.registrar(
+                "sistema",
+                "Fala ignorada: novo chamado 'Jarvis' necessário (proteção contra áudio ambiente)"
+            )
+            return
         if self.executando and not CANCELAR.search(sem_acento(texto.lower())):
             # Ocupado: ignora o que chegou em vez de matar a ação pela metade.
             self.painel.registrar(
                 "sistema", f"Ignorei '{texto[:40]}': {self.executando} ainda está rodando")
             return
-        aberta = self.conversa_ativa() or self.pendente or self.cadastro
+        aberta = self.conversa_ativa() or self.pendente or self.cadastro or self.diario_sessao
         if not chamou:
             if not aberta:
                 return  # conversa da sala, TV, etc.: não é com o JARVIS
@@ -269,9 +313,18 @@ class Agente(AgenteSimulado):
         if self.cadastro:
             await self._passo_cadastro(pedido, audio)
             return
+        if self.diario_sessao is not None:
+            if DIARIO_ENCERRAR.search(sem_acento(pedido.lower())):
+                await self._encerrar_diario("comando do usuário")
+                return
+            if pedido.strip():
+                self.diario_sessao["trechos"].append(pedido.strip())
+                self._renovar_conversa(falante if chamou else None)
+                self.painel.registrar("diario", f"Trecho recebido ({len(pedido.strip())} caracteres)")
+            return
         if ENCERRAR.search(sem_acento(pedido.lower())) and len(pedido.split()) <= 5:
             self.conversa = None
-            await self._responder("Às ordens.")
+            await self._responder(dizeres.escolher("encerrar"))
             return
         if not pedido:
             await self._esperar_pedido()
@@ -325,6 +378,35 @@ class Agente(AgenteSimulado):
                 await self._responder("Não reconheço essa voz. Diga: Jarvis, aprende minha voz.")
             return True
         return False
+
+    async def _comando_de_diario(self, texto):
+        """Abre o modo de ditado prolongado, sem enviar cada trecho ao cérebro."""
+        if not self.diario or not DIARIO_INICIAR.search(sem_acento(texto.lower())):
+            return False
+        self.diario_sessao = {"inicio": time.time(), "trechos": []}
+        self._renovar_conversa(self.falante_atual)
+        self.painel.registrar("diario", f"Sessão aberta por até {self.diario_s:.0f} s")
+        await self._responder(
+            f"Diário aberto. Pode falar; tenho até {int(self.diario_s // 60)} minutos de escuta. "
+            "Diga encerrar diário quando terminar."
+        )
+        return True
+
+    async def _encerrar_diario(self, motivo):
+        sessao, self.diario_sessao = self.diario_sessao, None
+        self.conversa = None
+        if not sessao or not sessao["trechos"]:
+            self.painel.registrar("diario", f"Sessão encerrada sem texto ({motivo})")
+            await self._responder("Não gravei nada no diário porque não recebi texto.")
+            return
+        try:
+            arquivo = await asyncio.to_thread(self.diario.gravar, sessao["trechos"], sessao["inicio"])
+        except Exception as exc:
+            self.painel.registrar("erro", f"Diário não foi salvo: {type(exc).__name__}")
+            await self._responder("Não consegui salvar o diário local.")
+            return
+        self.painel.registrar("diario", f"Sessão salva em {arquivo.name} ({motivo})")
+        await self._responder("Pronto. Salvei esta sessão no seu diário local.")
 
     async def _passo_cadastro(self, texto, audio):
         c = self.cadastro
@@ -476,6 +558,9 @@ class Agente(AgenteSimulado):
         if await self._comando_de_voz(texto):
             return
 
+        if await self._comando_de_diario(texto):
+            return
+
         qual = comando_de_tela(texto) if self.janela else None
         if qual:
             inicio = time.monotonic()
@@ -495,7 +580,7 @@ class Agente(AgenteSimulado):
                 invalida = self._primeira_chamada_invalida([chamada])
                 if invalida:
                     self.painel.registrar("erro", f"Atalho recusado: {invalida}")
-                    await self._responder(NAO_ENTENDI)
+                    await self._responder(dizeres.escolher('nao_entendi'))
                     return
                 self.ultimo_pedido = time.monotonic()
                 inicio = time.monotonic()
@@ -525,6 +610,8 @@ class Agente(AgenteSimulado):
         if time.monotonic() - self.ultimo_pedido > CONVERSA_ESQUECE_APOS_S or self.cerebro.cheio():
             self.cerebro.novo_dialogo()
         self.ultimo_pedido = time.monotonic()
+        if self.memoria:
+            self.cerebro.definir_contexto(self.memoria.resumo_para_prompt())
 
         marca = self.cerebro.marcar()
         try:
@@ -554,7 +641,7 @@ class Agente(AgenteSimulado):
             if passo.problema:
                 self.cerebro.desfazer(marca)
                 self.painel.registrar("erro", f"Resposta fora do formato: {passo.problema}")
-                await self._responder(NAO_ENTENDI)
+                await self._responder(dizeres.escolher('nao_entendi'))
                 return
             if not passo.chamadas:
                 await self._responder(passo.texto)
@@ -564,7 +651,7 @@ class Agente(AgenteSimulado):
             if invalida:
                 self.cerebro.desfazer(marca)
                 self.painel.registrar("erro", f"Chamada recusada: {invalida}")
-                await self._responder(NAO_ENTENDI)
+                await self._responder(dizeres.escolher('nao_entendi'))
                 return
 
             bloqueio = self._bloqueio_de_permissao(passo.chamadas)
@@ -725,6 +812,11 @@ class Agente(AgenteSimulado):
             return ""   # fechar o narrador nunca pode derrubar o pedido
 
     async def _depois_de_falar(self, detalhe_final):
+        if (self.exigir_chamado_a_cada_frase and not self.pendente
+                and not self.cadastro and not self.diario_sessao):
+            self.conversa = None
+            await self._mudar("repouso", detalhe_final)
+            return
         if self.conversa is not None or self.pendente or self.cadastro:
             self._renovar_conversa()
             await self._ouvindo_em_conversa()

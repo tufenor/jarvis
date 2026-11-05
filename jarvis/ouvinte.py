@@ -29,8 +29,9 @@ SILENCIO_FIM_S = 0.95
 # driver cai. Sem religar sozinho, o JARVIS fica surdo até alguém reiniciar.
 ESPERA_RECONEXAO_S = [1, 2, 5, 10, 20, 30]
 FALA_MAX_S = 15
-LIMIAR_INICIO = 0.50
-LIMIAR_SILENCIO = 0.30
+LIMIAR_INICIO = 0.35       # antes 0.50; webcam entrega sinal fraco
+LIMIAR_SILENCIO = 0.20     # antes 0.30; mesma razão
+PRE_GANHO = 30.0           # mic de webcam é muito baixo; amplifico antes do VAD
 
 # Variações que o Whisper escreve ao ouvir "Jarvis" com sotaque brasileiro.
 NOME = re.compile(r"\b(jarvis|jarves|jarvi|jarbas|jarviz|jarvys|djarvis|jarvas|jarbis|charvis|jervis)\b")
@@ -92,7 +93,8 @@ def texto_repetitivo(texto):
 # em frases de fala comum, medido no quarto do usuário. Entre 0,06 e 0,16 o
 # resultado é o mesmo; 0,10 fica no meio desse platô.
 RMS_ALVO = 0.10
-RMS_MINIMO = 0.0008   # abaixo disso é silêncio: amplificar só traria ruído
+RMS_MINIMO = 0.00005  # mic de webcam entrega sinal muito baixo; preciso amplificar
+GANHO_MAXIMO = 60.0   # teto para não virar ruído amplificado no silêncio
 
 
 def energia_tipica(audio, bloco=BLOCO):
@@ -118,7 +120,8 @@ def normalizar(audio, alvo=RMS_ALVO):
     energia = energia_tipica(audio)
     if energia < RMS_MINIMO:
         return audio
-    return np.clip(audio * (alvo / energia), -1.0, 1.0).astype(np.float32)
+    ganho = min(alvo / energia, GANHO_MAXIMO)
+    return np.clip(audio * ganho, -1.0, 1.0).astype(np.float32)
 
 
 def preparar_cuda():
@@ -199,6 +202,16 @@ def separar_chamado(texto):
     m = NOME.search(limpo)
     if not m:
         return False, ""
+    # O nome no meio de uma conversa (TV, vídeo ou fala de terceiros) não é
+    # um chamado confiável. Aceitamos apenas o início ou um vocativo curto.
+    prefixo = limpo[:m.start()].strip(" ,.!?;:-")
+    if prefixo:
+        vocativo = re.fullmatch(
+            r"(?:o|ei|oi|ola|hey|senhor|por favor|com licenca)(?:\s+(?:o|ei|oi|ola|hey|senhor))?",
+            prefixo,
+        )
+        if not vocativo:
+            return False, ""
     resto = texto[m.end():] if len(texto) == len(limpo) else limpo[m.end():]
     return True, resto.strip(" ,.!?;:-")
 
@@ -529,6 +542,7 @@ class Ouvinte:
                 bloco = self.blocos.get(timeout=0.5)
             except queue.Empty:
                 continue
+            bloco = np.clip(bloco * PRE_GANHO, -1.0, 1.0).astype(np.float32)
             nivel = min(1.0, float(np.sqrt(np.mean(bloco ** 2))) * 12)
             self.estado["nivel"] = nivel
             if self.ao_nivel:

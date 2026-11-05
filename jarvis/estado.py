@@ -20,7 +20,7 @@ def agora_iso():
 
 
 class Painel:
-    def __init__(self, nome_cerebro="simulado"):
+    def __init__(self, nome_cerebro="simulado", incidentes=None):
         self.inicio = time.time()
         self.agente = {
             "estado": "repouso",
@@ -43,6 +43,7 @@ class Painel:
         }
         self.sistema = {"cpu": None, "memoria": None, "agente_energia": None}
         self.atividade = deque(maxlen=60)
+        self.incidentes = incidentes
         self.clientes = set()
         self.recursos = {"luz": True, "voz": False, "microfone": False}
         self.vozes = []
@@ -59,6 +60,12 @@ class Painel:
 
     def registrar(self, tipo, texto):
         self.atividade.appendleft({"quando": agora_iso(), "tipo": tipo, "texto": texto})
+        if self.incidentes:
+            try:
+                self.incidentes.registrar(tipo, texto, self.agente)
+            except Exception:
+                # Diagnóstico nunca pode derrubar o agente principal.
+                pass
 
     # ---- leitura ----------------------------------------------------------
 

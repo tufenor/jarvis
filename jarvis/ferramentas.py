@@ -163,41 +163,56 @@ def criar_ferramentas(config, placa, abrir=_abrir_padrao, agora=datetime.now, ja
     caminho_token = config["agente_energia"].get("token", "C:/JARVIS/agente/TOKEN.txt")
 
     async def hora_e_data():
-        d = agora()
-        return (f"Agora são {d:%H:%M}, {DIAS[d.weekday()]}, {d.day} de "
-                f"{MESES[d.month - 1]} de {d.year}.")
+        from . import dizeres
+        return dizeres.hora_falada(agora())
 
     async def abrir_programa(programa):
+        from . import dizeres
         abrir(programas[programa])
-        return f"Abri {programa}."
+        return dizeres.abrir_programa(programa)
 
     async def abrir_site(endereco):
+        from . import dizeres
         url = normalizar_site(endereco)
         abrir(url)
-        return f"Abri {url} no navegador."
+        return dizeres.abrir_site(endereco)
 
     async def pesquisar_na_web(termo):
         abrir("https://www.google.com/search?q=" + quote_plus(termo))
-        return f"Abri a pesquisa por '{termo}' no navegador."
+        # Varia a frase para não soar robótico depois de 5 buscas seguidas.
+        import random
+        frases = [
+            f"Pesquisando '{termo}' no Google.",
+            f"Busquei '{termo}' para você.",
+            f"Abri a pesquisa por '{termo}'.",
+            f"'{termo}' no navegador, senhor.",
+        ]
+        return random.choice(frases)
 
     async def ler_sensores():
+        from . import dizeres
         try:
             s = await placa.ler_status()
         except Exception as exc:
             raise ErroFerramenta(f"a placa não respondeu: {descrever_erro(exc)}")
-        mov = "há movimento" if s["movimento"] else "sem movimento"
-        luz = "acesa" if s["led"] else "apagada"
-        return (f"Temperatura {s['temperatura']} °C, umidade {s['umidade']} %, "
-                f"{mov} no sensor, luz {luz}.")
+        return dizeres.temperatura_falada(
+            s.get("temperatura"), s.get("umidade"), s.get("movimento"))
 
     async def controlar_luz(modo):
+        from . import dizeres
         nome = {"ligar": "luz_ligar", "desligar": "luz_desligar", "automatico": "luz_auto"}[modo]
         try:
             await placa.acao(nome)
         except Exception as exc:
             raise ErroFerramenta(f"a placa não respondeu: {descrever_erro(exc)}")
-        return {"ligar": "Luz ligada.", "desligar": "Luz desligada.",
-                "automatico": "Luz no modo automático."}[modo]
+        if modo == "automatico":
+            import random
+            return random.choice([
+                "Luz no automático.",
+                "Deixei no automático.",
+                "Agora é automática.",
+            ])
+        return dizeres.luz(modo == "ligar")
 
     async def acordar_pc():
         try:

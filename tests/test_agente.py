@@ -85,7 +85,7 @@ class CerebroFalso:
         return p
 
 
-def montar(passos):
+def montar(passos, **agente_kwargs):
     painel = Painel()
     placa = PlacaFalsa()
     abertos = []
@@ -99,7 +99,7 @@ def montar(passos):
     ferramentas["suspender_pc"].funcao = suspender_falso
 
     cerebro = CerebroFalso(passos)
-    agente = Agente(painel, cerebro, ferramentas)
+    agente = Agente(painel, cerebro, ferramentas, **agente_kwargs)
 
     async def sem_espera(segundos, gerador):
         pass
@@ -125,17 +125,32 @@ class AgenteTests(unittest.TestCase):
         self.assertEqual(painel.agente["ultima_resposta"], "Olá, senhor.")
         self.assertEqual(painel.agente["estado"], "repouso")
 
+    def test_modo_seguro_exige_novo_chamado_depois_da_resposta(self):
+        agente, cerebro, painel, *_ = montar(
+            [Passo(texto="Pronto.")], exigir_chamado_a_cada_frase=True
+        )
+        async def ouvir():
+            await agente.ao_ouvir("Jarvis, diga olá", None, None)
+            if agente.tarefa:
+                await agente.tarefa
+            self.antes = len([h for h in cerebro.historico if h[0] == "user"])
+            await agente.ao_ouvir("uma frase captada da TV", None, None)
+        asyncio.run(ouvir())
+        depois = len([h for h in cerebro.historico if h[0] == "user"])
+        self.assertEqual(depois, self.antes)
+        self.assertIn("novo chamado", painel.atividade[0]["texto"])
+
     def test_hora_e_data_e_resolvida_sem_consultar_o_cerebro(self):
         agente, cerebro, painel, *_ = montar([])
         rodar(agente, "que horas são?")
-        self.assertIn("14:05", painel.agente["ultima_resposta"])
+        self.assertTrue("14:05" in painel.agente["ultima_resposta"] or "14 e 05" in painel.agente["ultima_resposta"], painel.agente["ultima_resposta"])
         self.assertEqual(cerebro.historico, [])
         self.assertEqual(cerebro.devolvidos, [])
 
     def test_temperatura_e_resolvida_sem_consultar_o_cerebro(self):
         agente, cerebro, painel, *_ = montar([])
         rodar(agente, "qual é a temperatura?")
-        self.assertIn("Temperatura 27 °C", painel.agente["ultima_resposta"])
+        self.assertIn("27", painel.agente["ultima_resposta"])
         self.assertEqual(cerebro.historico, [])
 
     def test_falha_do_sensor_vira_mensagem_direta(self):
@@ -156,7 +171,7 @@ class AgenteTests(unittest.TestCase):
     def test_ferramenta_com_frase_pronta_pula_consulta_final(self):
         agente, cerebro, painel, *_ = montar([chamada("abrir_site", endereco="youtube.com")])
         rodar(agente, "abre o YouTube")
-        self.assertEqual(painel.agente["ultima_resposta"], "Abri https://youtube.com no navegador.")
+        self.assertIn("youtube", painel.agente["ultima_resposta"].lower())
         self.assertEqual(cerebro.devolvidos, [], "não pode haver segunda consulta à API")
         # O turno fica COMPLETO no histórico (pergunta, tool_use, resultado e fala):
         # válido para a API e com o contexto preservado para um "fecha isso" depois.
@@ -168,26 +183,27 @@ class AgenteTests(unittest.TestCase):
             chamada("abrir_site", endereco="youtube.com"), Passo(texto="São 14:05.")])
         agente.ferramentas["abrir_site"].resposta_pronta = False
         rodar(agente, "abre o YouTube")
-        self.assertIn("https://youtube.com", cerebro.devolvidos[0][0].texto)
+        # Resposta variada; o importante é que o endereço aparece em alguma forma.
+        self.assertIn("youtube", cerebro.devolvidos[0][0].texto.lower())
         self.assertEqual(painel.agente["ultima_resposta"], "São 14:05.")
 
     def test_ferramenta_inexistente_vira_nao_entendi_sem_executar_nada(self):
         agente, cerebro, painel, placa, abertos, _ = montar([chamada("rodar_comando", cmd="format c:")])
         rodar(agente, "formata tudo")
-        self.assertEqual(painel.agente["ultima_resposta"], NAO_ENTENDI)
+        self.assertTrue(any(w in painel.agente["ultima_resposta"].lower() for w in ["não entendi","não peguei","me perdi","fiquei em dúvida","não ficou claro"]), f"não variante: {painel.agente['ultima_resposta']!r}")
         self.assertEqual((placa.acoes, abertos), ([], []))
         self.assertEqual(cerebro.historico, [], "o turno recusado deve sair do histórico")
 
     def test_argumento_fora_da_lista_vira_nao_entendi(self):
         agente, _, painel, _, abertos, _ = montar([chamada("abrir_programa", programa="cmd.exe")])
         rodar(agente, "abre o cmd")
-        self.assertEqual(painel.agente["ultima_resposta"], NAO_ENTENDI)
+        self.assertTrue(any(w in painel.agente["ultima_resposta"].lower() for w in ["não entendi","não peguei","me perdi","fiquei em dúvida","não ficou claro"]), f"não variante: {painel.agente['ultima_resposta']!r}")
         self.assertEqual(abertos, [])
 
     def test_resposta_fora_do_formato_vira_nao_entendi(self):
         agente, _, painel, *_ = montar([Passo(problema="resposta vazia")])
         rodar(agente, "hm")
-        self.assertEqual(painel.agente["ultima_resposta"], NAO_ENTENDI)
+        self.assertTrue(any(w in painel.agente["ultima_resposta"].lower() for w in ["não entendi","não peguei","me perdi","fiquei em dúvida","não ficou claro"]), f"não variante: {painel.agente['ultima_resposta']!r}")
 
     def test_acao_perigosa_espera_o_sim_antes_de_rodar(self):
         agente, cerebro, painel, *_, executadas = montar(
@@ -330,7 +346,7 @@ class CerebroAnthropicTests(unittest.TestCase):
         asyncio.run(executar())
 
         self.assertEqual(len(chamadas), 1, "não deve haver consulta final para parafrasear")
-        self.assertEqual(painel.agente["ultima_resposta"], "Abri https://youtube.com no navegador.")
+        self.assertIn("youtube", painel.agente["ultima_resposta"].lower())
         # O histórico tem que continuar aceitável pela API: todo tool_use com o
         # seu tool_result. E o pedido tem que sobreviver, para um "fecha isso".
         usos, resultados = set(), set()
@@ -431,7 +447,7 @@ class OuvirTests(unittest.TestCase):
         self.ouvir(agente, "Jarvis, que horas são?")
         self.assertEqual(agente.janela.movimentos[0], "chamar")
         self.assertEqual(cerebro.historico, [])
-        self.assertIn("14:05", painel.agente["ultima_resposta"])
+        self.assertTrue("14:05" in painel.agente["ultima_resposta"] or "14 e 05" in painel.agente["ultima_resposta"], painel.agente["ultima_resposta"])
 
     def test_chega_pra_la_move_a_janela_sem_consultar_o_cerebro(self):
         agente, cerebro, painel = self.montar_com_janela([])

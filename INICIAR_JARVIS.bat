@@ -1,5 +1,5 @@
 @echo off
-rem Abre o aplicativo JARVIS: janela, microfone sempre aberto e voz
+rem Abre manualmente o aplicativo JARVIS: o console permanece disponivel.
 cd /d C:\JARVIS
 title JARVIS
 if not exist .venv\Scripts\python.exe goto sem_venv

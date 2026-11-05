@@ -48,12 +48,12 @@
       "Microphone (Intelbras CAM HD 720p)"
     ],
     "automatico": false,
-    "whisper": "medium",
-    "beam": 5,
-    "confianca_minima": -1.0,
+    "whisper": "small",
+    "beam": 3,
+    "confianca_minima": -0.72,
     "temperatura": [0.0, 0.2],
     "compressao_maxima": 2.4,
-    "silencio_fim_s": 0.95,
+    "silencio_fim_s": 0.70,
     "limiar_inicio": 0.50,
     "limiar_silencio": 0.30
   },
@@ -69,18 +69,22 @@
     "vozes_permitidas": []
   },
   "conversa": {
-    "aberta_s": 12,
-    "exigir_voz_conhecida": true
+    "aberta_s": 4,
+    "exigir_voz_conhecida": true,
+    "exigir_chamado_a_cada_frase": true
+  },
+  "diario": {
+    "escuta_s": 300
   },
   "boas_vindas": {
-    "ativar": true,
+    "ativar": false,
     "atraso_s": 8,
     "esperar_voz_s": 60,
     "timeout_s": 5
   },
   "vozes": {
     "limiar": 0.55,
-    "razao_interrupcao": 1.6
+    "razao_interrupcao": 2.8
   },
   "ambiente": {
     "ignorar_audio_do_pc": true,
@@ -89,7 +93,7 @@
       "Alto-falantes (Echo Dot-7S1)"
     ]
   },
-  "loopback_cancellation": false,
+  "loopback_cancellation": true,
   "vad_mode": 2,
   "microfones_simultaneos": false,
   "energy_threshold": 10,

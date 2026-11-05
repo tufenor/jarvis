@@ -139,6 +139,23 @@ def criar(contexto):
     abrir = contexto["abrir"]
     memoria = contexto.get("memoria")
 
+    def _sync_automatico():
+        """Faz upload silencioso no Drive quando a memória muda."""
+        if not TOKEN.is_file():
+            return  # ainda não autorizado: o próximo autorizar_google liga tudo.
+        try:
+            loop = asyncio.get_event_loop()
+        except RuntimeError:
+            return
+        if loop.is_running():
+            loop.create_task(_tentar_salvar_memoria())
+
+    async def _tentar_salvar_memoria():
+        try:
+            await salvar_memoria_no_drive()
+        except ErroFerramenta:
+            pass  # sem autorização ou offline: silencioso de propósito.
+
     async def autorizar_google():
         if not CREDENCIAIS.is_file():
             raise ErroFerramenta(
@@ -356,6 +373,9 @@ def criar(contexto):
             raise ErroFerramenta(f"não achei '{nome}' no seu Drive")
         await asyncio.to_thread(abrir, arquivos[0]["webViewLink"])
         return f"Abri {arquivos[0]['name']} no navegador."
+
+    if memoria is not None:
+        memoria.ao_salvar = _sync_automatico
 
     return [
         Ferramenta("autorizar_google",

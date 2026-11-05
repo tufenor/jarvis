@@ -59,6 +59,7 @@ Get-ScheduledTask | Where-Object { $_.TaskName -like "*JARVIS*" } | ForEach-Obje
 
 # Remove delays (timeout / sleep / ping) dentro de C:\JARVIS\INICIAR_JARVIS.bat se existir
 $batPath = "C:\JARVIS\INICIAR_JARVIS.bat"
+$batAutoPath = "C:\JARVIS\INICIAR_JARVIS_MIN.bat"
 if (Test-Path $batPath) {
     $batContent = Get-Content $batPath -Raw
     $batUpdated = $batContent -replace "(?im)^\s*timeout\s+/t\s+\d+.*$", "REM Delay removido para abertura instantanea"
@@ -69,9 +70,9 @@ if (Test-Path $batPath) {
 }
 
 # Garante registro de inicializaÃ§Ã£o rÃ¡pida em HKCU Run caso o Startup folder atrase
-if (Test-Path $batPath) {
-    Set-ItemProperty -Path "HKCU:\Software\Microsoft\Windows\CurrentVersion\Run" -Name "JARVIS_FastBoot" -Value "`"$batPath`"" -ErrorAction SilentlyContinue
-    Write-Host "  -> Inicializacao instantanea registrada em HKCU Run (JARVIS_FastBoot)!" -ForegroundColor Green
+if (Test-Path $batAutoPath) {
+    Set-ItemProperty -Path "HKCU:\Software\Microsoft\Windows\CurrentVersion\Run" -Name "JARVIS_FastBoot" -Value "`"$batAutoPath`"" -ErrorAction SilentlyContinue
+    Write-Host "  -> Inicializacao instantanea registrada em HKCU Run (JARVIS_FastBoot, minimizada)!" -ForegroundColor Green
 }
 
 # ------------------------------------------------------------------------------

@@ -18,6 +18,8 @@ from .acesso import ARQUIVO_BLOQUEIO, COOKIE, LOCAIS, Acesso
 from .agente import Agente
 from .cerebro import carregar_env, criar_cerebro
 from .config import PASTA
+from .diario import Diario
+from .incidentes import Incidentes
 from .estado import Painel, agora_iso
 from .ferramentas import (ErroFerramenta, criar_ferramentas,
                           criar_ferramentas_de_skills, validar)
@@ -128,8 +130,12 @@ def criar_agente(config, painel, placa, cerebro=None, abrir=None, voz=None, ouvi
     # Skills entram por cima das ferramentas básicas. Uma skill quebrada é
     # desligada sozinha pelo carregador, sem derrubar o resto.
     from .ferramentas import _abrir_padrao
+    from .memoria import Memoria
+    memoria = Memoria(PASTA.parent / "dados" / "memoria.json")
+    diario = Diario(PASTA.parent / "dados" / "diario")
     contexto = {"config": config, "placa": placa, "janela": janela,
-                "painel": painel, "abrir": abrir or _abrir_padrao}
+                "painel": painel, "abrir": abrir or _abrir_padrao,
+                "memoria": memoria}
     skills = Skills(contexto)
     ferramentas.update(skills.ferramentas())
     ferramentas.update({f.nome: f for f in criar_ferramentas_de_skills(skills)})
@@ -139,7 +145,11 @@ def criar_agente(config, painel, placa, cerebro=None, abrir=None, voz=None, ouvi
     painel.cerebro["nome"] = cerebro.nome
     return Agente(painel, cerebro, ferramentas, voz=voz, ouvinte=ouvinte, janela=janela,
                   conversa_s=config.get("conversa", {}).get("aberta_s", 30), skills=skills,
-                  exigir_voz_conhecida=config.get("conversa", {}).get("exigir_voz_conhecida", False))
+                  exigir_voz_conhecida=config.get("conversa", {}).get("exigir_voz_conhecida", False),
+                  exigir_chamado_a_cada_frase=config.get("conversa", {}).get(
+                      "exigir_chamado_a_cada_frase", False),
+                  memoria=memoria, diario=diario,
+                  diario_s=config.get("diario", {}).get("escuta_s", 300))
 
 
 def criar_app(config, placa=None, iniciar_vigias=True, cerebro=None, abrir=None,
@@ -149,7 +159,8 @@ def criar_app(config, placa=None, iniciar_vigias=True, cerebro=None, abrir=None,
     carregar_env(PASTA.parent / ".env")
     acesso = Acesso()
     bloqueio_acesso = Acesso(ARQUIVO_BLOQUEIO)
-    painel = Painel(nome_cerebro=config["cerebro"]["tipo"])
+    incidentes = Incidentes(PASTA.parent / "dados" / "incidentes.jsonl")
+    painel = Painel(nome_cerebro=config["cerebro"]["tipo"], incidentes=incidentes)
     placa = placa or Placa(config["placa"]["url"], config["placa"]["timeout_s"])
     agente = criar_agente(config, painel, placa, cerebro, abrir, voz, ouvinte, janela)
     luz_ligada = config.get("recursos", {}).get("luz", True)
@@ -197,6 +208,7 @@ def criar_app(config, placa=None, iniciar_vigias=True, cerebro=None, abrir=None,
 
     app = FastAPI(title="JARVIS", lifespan=ciclo_de_vida)
     app.state.painel = painel
+    app.state.incidentes = incidentes
     app.state.agente = agente
     app.state.acesso = acesso
     # `skills` fica em `agente.skills` quando ele é o Agente real; no simulado é None.
@@ -432,6 +444,11 @@ def criar_app(config, placa=None, iniciar_vigias=True, cerebro=None, abrir=None,
         painel.registrar("acao", f"{nome} (por MCP) → {texto}")
         await painel.publicar()
         return {"resultado": texto}
+
+    @app.get("/api/incidentes")
+    async def incidentes_recentes(limite: int = 20):
+        """Handoff local para revisar falhas e pedidos que não foram entendidos."""
+        return {"incidentes": incidentes.ultimos(limite)}
 
     @app.get("/api/diagnostico")
     async def diagnostico():

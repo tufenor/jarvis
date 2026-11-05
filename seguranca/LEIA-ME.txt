@@ -2,7 +2,7 @@
 JARVIS - VIGILANCIA (movimento -> alerta -> video no Telegram)
 =========================================================
 
-O QUE ACONTECE QUANDO ALGUEM ENTRA
+O QUE ACONTECE QUANDO O SENSOR MUDA
 -----------------------------------
 1. O PIR da ESP32 detecta movimento
 2. O PC enche a tela de vermelho com "INVASOR DETECTADO"
@@ -10,6 +10,10 @@ O QUE ACONTECE QUANDO ALGUEM ENTRA
    "Gabriel foi comunicado da sua invasao, e voce esta sendo gravado."
 4. A webcam grava 10 segundos
 5. O video chega no seu Telegram
+
+Quando o PIR volta de MOVIMENTO para SEM MOVIMENTO, o bot envia uma mensagem
+de retorno ao repouso. A primeira leitura depois de ligar a placa apenas
+estabelece a referencia, evitando alerta falso durante o aquecimento do PIR.
 
 COMO LIGAR (3 passos, uma vez so)
 -----------------------------------

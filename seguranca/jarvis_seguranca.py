@@ -143,22 +143,31 @@ def disparar_alerta(cfg):
 
 # ---------------------------------------------------------------- sensor
 def eventos_serial(cfg):
-    """Gera True a cada deteccao de movimento lida da porta serial."""
+    """Gera uma vez por transicao do PIR lida pela porta serial."""
     import serial
     porta = cfg.get("porta_serial", "COM7")
     log(f"Ouvindo o PIR pela serial {porta}...")
+    anterior = None
     with serial.Serial(porta, 115200, timeout=1) as ser:
         while True:
             linha = ser.readline()
             if not linha:
                 continue
             texto = linha.decode("utf-8", errors="replace").strip()
-            if "PIR" in texto and "MOVIMENTO" in texto and "SEM MOVIMENTO" not in texto:
-                yield True
+            if "PIR" not in texto:
+                continue
+            atual = "MOVIMENTO" in texto and "SEM MOVIMENTO" not in texto
+            if anterior is not None and atual != anterior:
+                yield atual
+            anterior = atual
 
 
 def eventos_http(cfg):
-    """Gera True na borda de subida de 'motion' lido de http://<ip>/status."""
+    """Gera uma vez por transicao de ``motion`` lido de ``/status``.
+
+    A primeira leitura apenas estabelece a referencia. Isso evita um alerta
+    falso logo apos ligar a placa enquanto o PIR ainda esta estabilizando.
+    """
     import requests
     ip = cfg.get("ip_da_placa", "")
     if not ip:
@@ -166,13 +175,13 @@ def eventos_http(cfg):
         sys.exit(1)
     url = f"http://{ip}/status"
     log(f"Ouvindo o PIR por {url} ...")
-    anterior = False
+    anterior = None
     while True:
         try:
             dados = requests.get(url, timeout=4).json()
             atual = bool(dados.get("motion"))
-            if atual and not anterior:
-                yield True
+            if anterior is not None and atual != anterior:
+                yield atual
             anterior = atual
         except Exception as exc:
             log(f"Falha ao consultar a placa: {exc}")
@@ -202,12 +211,16 @@ def main():
     fonte = eventos_serial(cfg) if modo == "serial" else eventos_http(cfg)
     ultimo_alerta = 0.0
 
-    for _ in fonte:
+    for movimento in fonte:
         agora = time.time()
-        if agora - ultimo_alerta < cooldown:
-            continue  # ainda no intervalo de silencio
-        ultimo_alerta = agora
         hora = datetime.datetime.now().strftime("%H:%M:%S")
+        if not movimento:
+            log(f"PIR voltou ao repouso as {hora}")
+            enviar_telegram(cfg, f"JARVIS: sensor voltou ao repouso as {hora}.")
+            continue
+        if agora - ultimo_alerta < cooldown:
+            continue  # evita varias gravacoes durante o mesmo episodio
+        ultimo_alerta = agora
         log(f"MOVIMENTO detectado as {hora}")
         disparar_alerta(cfg)          # avisa o invasor enquanto grava
         video = gravar_webcam(duracao, camera)
@@ -215,7 +228,7 @@ def main():
             enviar_telegram(cfg, f"JARVIS: movimento detectado as {hora}", video)
         else:
             enviar_telegram(cfg, f"JARVIS: movimento detectado as {hora} "
-                                 "(webcam indisponivel, sem video)")
+                             "(webcam indisponivel, sem video)")
 
 
 if __name__ == "__main__":

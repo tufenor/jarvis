@@ -21,7 +21,7 @@ def criar(contexto):
     import pyautogui
     # Sem a pausa padrão de 0,1 s entre ações: o assistente tem que parecer imediato.
     pyautogui.PAUSE = 0
-    pyautogui.FAILSAFE = False
+    pyautogui.FAILSAFE = True
 
     async def ajustar_volume(nivel):
         # A API recusa minimum/maximum em inteiro com strict; a faixa é garantida aqui.
@@ -29,13 +29,16 @@ def criar(contexto):
             raise ErroFerramenta("o volume vai de 0 a 100")
         vol = await asyncio.to_thread(_volume)
         await asyncio.to_thread(vol.SetMasterVolumeLevelScalar, nivel / 100, None)
-        return f"Volume em {nivel}%."
+        from jarvis import dizeres
+        return dizeres.volume(nivel)
 
     async def volume_atual():
         vol = await asyncio.to_thread(_volume)
         atual = round(await asyncio.to_thread(vol.GetMasterVolumeLevelScalar) * 100)
         mudo = await asyncio.to_thread(vol.GetMute)
-        return f"Volume em {atual}%" + (", mas está no mudo." if mudo else ".")
+        from jarvis import dizeres
+        frase = dizeres.volume(atual)
+        return frase.rstrip(".") + (", mas está no mudo." if mudo else ".")
 
     async def silenciar(mudo):
         vol = await asyncio.to_thread(_volume)
@@ -137,12 +140,15 @@ def criar(contexto):
                    {"como": {"type": "string", "enum": ["maximizar", "minimizar", "esquerda", "direita"]}},
                    ["como"], resposta_pronta=True),
         Ferramenta("digitar_texto", "Digita um texto onde o cursor estiver.", digitar_texto,
-                   {"texto": {"type": "string"}}, ["texto"], resposta_pronta=True),
+                   {"texto": {"type": "string"}}, ["texto"], perigosa=True,
+                   pergunta_confirmacao=lambda a: (
+                       f"Confirma digitar {len(a.get('texto', ''))} caracteres no campo atualmente focado?")),
         Ferramenta("apertar_tecla",
                    "Aperta uma tecla ou atalho da lista permitida (ex.: enter, ctrl+s, alt+tab).",
                    apertar_tecla,
                    {"tecla": {"type": "string", "enum": sorted(TECLAS_PERMITIDAS)}},
-                   ["tecla"], resposta_pronta=True),
+                   ["tecla"], perigosa=True,
+                   pergunta_confirmacao=lambda a: f"Confirma apertar {a.get('tecla')}?"),
         Ferramenta("ler_area_de_transferencia", "Lê o que está copiado na área de transferência.",
                    ler_area_de_transferencia),
         Ferramenta("copiar_para_area_de_transferencia", "Copia um texto para a área de transferência.",

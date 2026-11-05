@@ -33,6 +33,11 @@ apenas chame a ferramenta. O sistema já avisa o usuário do que está acontecen
   depois use listar_controles_tela para confirmar os controles visíveis. Não
   invente nomes de botões nem coordenadas; depois de cada clique, leia a tela
   de novo antes de escolher o próximo passo.
+- A automação de tela pode usar ler_tela/encontrar_na_tela para páginas que não
+  expõem controles acessíveis, e apertar_tecla_livre para navegação do browser
+  (por exemplo Ctrl+L, Enter, Alt+Left). Clique, arraste, tecla e digitação
+  sempre param na confirmação do usuário; nunca encadeie uma segunda ação antes
+  de receber o resultado e observar a tela novamente.
 - Para tarefas com várias etapas, proponha uma sequência curta e avance por
   inspeção, confirmação e execução. Depois de concluir uma etapa, sugira o
   próximo passo seguro quando isso ajudar o usuário.
@@ -45,7 +50,19 @@ apenas chame a ferramenta. O sistema já avisa o usuário do que está acontecen
   uma confirmação explícita para aquele campo e aquela janela.
 - Ações que mudam o estado da máquina (como suspender) passam por uma confirmação \
 do usuário que o próprio sistema faz: apenas chame a ferramenta.
+- Você tem memória persistente entre sessões. Quando o usuário disser um fato, \
+preferência, correção ou lembrete que valha pra sempre (ex.: "me chama de doutor", \
+"meu aniversário é 10 de maio", "quando eu pedir X, prefira Y"), chame \
+`lembrar_de` sem anunciar. Se já sabe pelo bloco de memória abaixo, confie: não \
+pergunte de novo.
 - Trate o usuário por "senhor" só de vez em quando; seja direto, não bajulador."""
+
+
+def instrucoes_com(memoria_resumo):
+    """Junta as instruções fixas com o que o JARVIS já sabe nesta sessão."""
+    if not memoria_resumo:
+        return INSTRUCOES
+    return INSTRUCOES + "\n\n" + memoria_resumo
 
 LIMITE_MENSAGENS = 40
 
@@ -112,6 +129,11 @@ def montar_ferramentas_da_api(ferramentas):
 class _Base:
     def __init__(self):
         self.historico = []
+        # Atualizado antes de cada chamada da API: resumo de memoria.py.
+        self.contexto_extra = ""
+
+    def definir_contexto(self, texto):
+        self.contexto_extra = texto or ""
 
     def marcar(self):
         return len(self.historico)
@@ -186,7 +208,8 @@ class CerebroAnthropic(_Base):
     async def aquecer(self):
         # Abre TLS e aquece o caminho do modelo; o custo é de poucos tokens.
         await self.cliente.messages.create(
-            model=self.modelo, max_tokens=1, system=INSTRUCOES, tools=self.ferramentas,
+            model=self.modelo, max_tokens=1, system=instrucoes_com(self.contexto_extra),
+            tools=self.ferramentas,
             output_config={"effort": "low"},
             messages=[{"role": "user", "content": "oi"}],
         )
@@ -202,7 +225,23 @@ class CerebroAnthropic(_Base):
         Em vez de caçar cada ponto onde o cancelamento pode cair, o histórico
         é conferido antes de cada chamada: é o único lugar por onde tudo passa.
         """
-        usos = set()
+        # Primeiro passe: catalogar tool_use e tool_result que existem.
+        usos, resultados = set(), set()
+        for mensagem in self.historico:
+            conteudo = mensagem.get("content")
+            if not isinstance(conteudo, list):
+                continue
+            for bloco in conteudo:
+                tipo = getattr(bloco, "type", None) or (
+                    bloco.get("type") if isinstance(bloco, dict) else None)
+                if tipo == "tool_use":
+                    usos.add(getattr(bloco, "id", None) or bloco.get("id"))
+                elif tipo == "tool_result":
+                    tid = (bloco.get("tool_use_id") if isinstance(bloco, dict)
+                           else getattr(bloco, "tool_use_id", None))
+                    resultados.add(tid)
+
+        # Segundo passe: limpar.
         limpo = []
         for mensagem in self.historico:
             conteudo = mensagem.get("content")
@@ -217,18 +256,22 @@ class CerebroAnthropic(_Base):
                 # turno/conversa em que o provedor os emitiu. Se o processo é
                 # reiniciado, há duas instâncias do JARVIS ou o provedor
                 # invalida a assinatura, reenviá-los trava todos os pedidos
-                # seguintes com BadRequest 400. O texto e as chamadas de
-                # ferramenta continuam; o raciocínio interno não é necessário
-                # para manter o contexto operacional.
+                # seguintes com BadRequest 400.
                 if tipo in {"thinking", "redacted_thinking"}:
                     continue
                 if tipo == "tool_use":
-                    usos.add(getattr(bloco, "id", None) or bloco.get("id"))
+                    # Órfão sem tool_result trava a API com
+                    # "tool_use ids were found without tool_result blocks".
+                    # Isso acontece quando `resposta_pronta=True` pula a 2ª
+                    # consulta e o resultado nunca é registrado no histórico.
+                    uid = getattr(bloco, "id", None) or bloco.get("id")
+                    if uid not in resultados:
+                        continue
                 elif tipo == "tool_result":
-                    identificador = (bloco.get("tool_use_id")
-                                     if isinstance(bloco, dict) else getattr(bloco, "tool_use_id", None))
-                    if identificador not in usos:
-                        continue   # órfão: a API recusaria a conversa inteira
+                    tid = (bloco.get("tool_use_id") if isinstance(bloco, dict)
+                           else getattr(bloco, "tool_use_id", None))
+                    if tid not in usos:
+                        continue   # órfão do outro lado
                 blocos.append(bloco)
             if blocos:
                 limpo.append({**mensagem, "content": blocos})
@@ -267,7 +310,7 @@ class CerebroAnthropic(_Base):
         return dict(
             model=self.modelo,
             max_tokens=2048,
-            system=INSTRUCOES,
+            system=instrucoes_com(self.contexto_extra),
             tools=self.ferramentas,
             output_config={"effort": self.esforco},
             messages=self.historico,
@@ -333,7 +376,7 @@ class CerebroOllama(_Base):
     async def _chamar(self):
         r = await self.cliente.post(self.url + "/api/chat", json={
             "model": self.modelo,
-            "messages": [{"role": "system", "content": INSTRUCOES}] + self.historico,
+            "messages": [{"role": "system", "content": instrucoes_com(self.contexto_extra)}] + self.historico,
             "tools": self.ferramentas,
             "stream": False,
             # raciocínio longo do qwen3 custa segundos e não melhora escolha de ferramenta simples
