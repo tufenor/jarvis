@@ -30,6 +30,9 @@
     "discord": "discord:",
     "whatsapp": "whatsapp:"
   },
+  "programacao": {
+    "raiz": "C:/JARVIS/projetos"
+  },
   "recursos": {
     "luz": false
   },

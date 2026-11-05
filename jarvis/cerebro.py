@@ -29,6 +29,20 @@ ferramenta, e nunca invente leituras de sensor, horários ou resultados.
 apenas chame a ferramenta. O sistema já avisa o usuário do que está acontecendo.
 - Se o pedido estiver ambíguo, pergunte em vez de adivinhar.
 - Se nenhuma ferramenta faz o que foi pedido, diga isso com franqueza.
+- Quando pedirem para navegar num site, primeiro abra ou localize a janela,
+  depois use listar_controles_tela para confirmar os controles visíveis. Não
+  invente nomes de botões nem coordenadas; depois de cada clique, leia a tela
+  de novo antes de escolher o próximo passo.
+- Para tarefas com várias etapas, proponha uma sequência curta e avance por
+  inspeção, confirmação e execução. Depois de concluir uma etapa, sugira o
+  próximo passo seguro quando isso ajudar o usuário.
+- Para programação, use somente as ferramentas da skill programacao. Leia e
+  analise primeiro; criar ou editar arquivo exige confirmação própria, e testar
+  código exige outra confirmação. Nunca use comando livre para esconder uma
+  alteração de código, nunca acesse credenciais e nunca diga que um teste
+  passou sem executar a ferramenta e conferir o resultado.
+- Nunca preencha senha, código, pagamento ou formulário em nome do usuário sem
+  uma confirmação explícita para aquele campo e aquela janela.
 - Ações que mudam o estado da máquina (como suspender) passam por uma confirmação \
 do usuário que o próprio sistema faz: apenas chame a ferramenta.
 - Trate o usuário por "senhor" só de vez em quando; seja direto, não bajulador."""
@@ -199,6 +213,15 @@ class CerebroAnthropic(_Base):
             for bloco in conteudo:
                 tipo = getattr(bloco, "type", None) or (
                     bloco.get("type") if isinstance(bloco, dict) else None)
+                # Blocos de raciocínio assinados são válidos apenas dentro do
+                # turno/conversa em que o provedor os emitiu. Se o processo é
+                # reiniciado, há duas instâncias do JARVIS ou o provedor
+                # invalida a assinatura, reenviá-los trava todos os pedidos
+                # seguintes com BadRequest 400. O texto e as chamadas de
+                # ferramenta continuam; o raciocínio interno não é necessário
+                # para manter o contexto operacional.
+                if tipo in {"thinking", "redacted_thinking"}:
+                    continue
                 if tipo == "tool_use":
                     usos.add(getattr(bloco, "id", None) or bloco.get("id"))
                 elif tipo == "tool_result":

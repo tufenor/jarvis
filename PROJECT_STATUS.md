@@ -1046,3 +1046,22 @@ PENDENTE PARA O USUÁRIO: se quiser voltar a usar o Realtek, precisa
 investigar driver/hardware. Alternativas: AirPods Pro (já aparecem na
 lista), headset USB. O Intelbras funciona, mas por ser câmera a qualidade
 é limitada; voz mais distante do mic vai piorar a transcrição.
+
+## Skill de programação local e confirmação por etapa (04/11/2026)
+
+- Adicionada `skills/programacao`, carregada pelo JARVIS como skill ativa.
+- A raiz padrão é `C:\JARVIS\projetos`; leitura e listagem são somente leitura.
+- Criação e edição de arquivos de código são ferramentas perigosas e pedem
+  confirmação própria, mostrando o caminho e o conteúdo antes de gravar.
+- Testes também pedem confirmação própria e só aceitam runners fixos: sintaxe
+  de Python/JavaScript ou `unittest` na pasta `tests`; não há shell livre nessa
+  skill e arquivos de credenciais ficam fora do escopo.
+- A instrução do Claude foi atualizada para analisar primeiro e não esconder
+  alterações de código no comando livre.
+- Teste real no painel: a skill apareceu ligada; a listagem encontrou a pasta
+  vazia sem alterar nada; um pedido de criação parou na confirmação e foi
+  cancelado, sem criar arquivo.
+- Validação: 245 testes `unittest`, `compileall` e `git diff --check` passaram.
+- A Alexa já encaminha texto pela intenção de comando; não há ainda prova de
+  deploy/credenciais MQTT nem de teste físico de despertar, portanto a ponta
+  Alexa permanece pendente de configuração privada e teste no console.

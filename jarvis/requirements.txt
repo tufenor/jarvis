@@ -18,6 +18,7 @@ soundcard
 google-auth-oauthlib
 google-api-python-client
 pyautogui
+pywinauto>=0.6.9
 pycaw
 send2trash
 yt-dlp

@@ -632,3 +632,16 @@ class SanearHistoricoTests(unittest.TestCase):
                        {"role": "assistant", "content": "olá"}]
         antes = list(c.historico)
         self.assertEqual(c._sanear(), antes)
+
+    def test_raciocinio_assinado_invalido_e_removido(self):
+        c = self.cerebro()
+        c.historico = [
+            {"role": "user", "content": "oi"},
+            {"role": "assistant", "content": [
+                {"type": "thinking", "thinking": "assinatura antiga", "signature": "invalida"},
+                SimpleNamespace(type="text", text="olá"),
+            ]},
+        ]
+        limpo = c._sanear()
+        blocos = limpo[1]["content"]
+        self.assertEqual([getattr(b, "type", None) for b in blocos], ["text"])

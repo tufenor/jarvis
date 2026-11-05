@@ -153,6 +153,52 @@ class ArquivosTests(unittest.TestCase):
         self.assertIsNotNone(alvo)
 
 
+class ProgramacaoTests(unittest.TestCase):
+    def setUp(self):
+        self.tmp = tempfile.TemporaryDirectory()
+        self.raiz = Path(self.tmp.name) / "projetos"
+        self.raiz.mkdir()
+        import importlib.util
+        spec = importlib.util.spec_from_file_location(
+            "skill_programacao_teste", ROOT / "skills" / "programacao" / "skill.py")
+        self.mod = importlib.util.module_from_spec(spec)
+        spec.loader.exec_module(self.mod)
+        self.f = {x.nome: x for x in self.mod.criar({"config": {
+            "programacao": {"raiz": str(self.raiz)}}})}
+
+    def tearDown(self):
+        self.tmp.cleanup()
+
+    def test_leitura_e_lista_ficam_na_raiz_do_projeto(self):
+        (self.raiz / "main.py").write_text("print('ok')", encoding="utf-8")
+        lista = asyncio.run(self.f["listar_projeto"].funcao())
+        self.assertIn("main.py", lista)
+        leitura = asyncio.run(self.f["ler_codigo"].funcao(caminho="main.py"))
+        self.assertIn("print('ok')", leitura)
+
+    def test_recusa_travessia_e_segredo(self):
+        with self.assertRaises(ErroFerramenta):
+            self.mod._arquivo(self.raiz, "../fora.py")
+        with self.assertRaises(ErroFerramenta):
+            self.mod._arquivo(self.raiz, ".env")
+
+    def test_escrita_e_teste_exigem_confirmacao(self):
+        criar = self.f["criar_codigo"]
+        testar = self.f["testar_codigo"]
+        self.assertTrue(criar.perigosa)
+        self.assertTrue(testar.perigosa)
+        self.assertIn("criar", asyncio.run(criar.perguntar({"caminho": "main.py"})))
+        self.assertIn("unittest", asyncio.run(testar.perguntar({"modo": "unittest"})))
+
+    def test_teste_de_sintaxe_python_e_falha_visivel(self):
+        (self.raiz / "main.py").write_text("print('ok')", encoding="utf-8")
+        resultado = asyncio.run(self.f["testar_codigo"].funcao(caminho="main.py", modo="sintaxe"))
+        self.assertIn("sem saída", resultado.lower())
+        (self.raiz / "ruim.py").write_text("def", encoding="utf-8")
+        with self.assertRaises(ErroFerramenta):
+            asyncio.run(self.f["testar_codigo"].funcao(caminho="ruim.py", modo="sintaxe"))
+
+
 if __name__ == "__main__":
     unittest.main()
 
