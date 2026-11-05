@@ -1086,3 +1086,14 @@ lista), headset USB. O Intelbras funciona, mas por ser câmera a qualidade
   Whisper. O prompt foi reduzido a uma frase neutra e o vocabulário ficou
   somente em `hotwords`; depois do segundo reinício o diagnóstico permaneceu
   com zero trechos falsos e Whisper pronto na GPU.
+
+## Reinício limpo e instâncias duplicadas (05/11/2026)
+
+- A checagem encontrou duas instâncias antigas do aplicativo; uma delas não
+  respondia e consumia cerca de 4 GB, mantendo a porta local ocupada.
+- As instâncias antigas foram encerradas e uma única cópia foi iniciada pelo
+  iniciador normal. A porta local respondeu HTTP 200, a janela J.A.R.V.I.S.
+  apareceu e o Whisper ficou pronto na GPU.
+- Diagnóstico após a limpeza: Intelbras ativo, VAD pronto, sem erro de driver;
+  a validação de compreensão final ainda precisa de uma frase falada pelo
+  usuário em ambiente silencioso.
