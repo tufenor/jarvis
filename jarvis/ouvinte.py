@@ -21,13 +21,16 @@ import numpy as np
 SR = 16000
 BLOCO = 512                      # 32 ms: o tamanho que o Silero VAD espera
 PRE_ROLL_S = 0.4                 # guarda o começo da palavra, que o VAD perde
-SILENCIO_FIM_S = 0.7
+# A câmera Intelbras entrega a fala com pausas mais longas. Um fim de fala
+# curto cortava frases no meio e fazia o Whisper inventar repetições para
+# completar o trecho.
+SILENCIO_FIM_S = 0.95
 # O microfone some quando o Windows suspende, quando trocam de fone ou quando o
 # driver cai. Sem religar sozinho, o JARVIS fica surdo até alguém reiniciar.
 ESPERA_RECONEXAO_S = [1, 2, 5, 10, 20, 30]
 FALA_MAX_S = 15
-LIMIAR_INICIO = 0.55
-LIMIAR_SILENCIO = 0.35
+LIMIAR_INICIO = 0.50
+LIMIAR_SILENCIO = 0.30
 
 # Variações que o Whisper escreve ao ouvir "Jarvis" com sotaque brasileiro.
 NOME = re.compile(r"\b(jarvis|jarves|jarvi|jarbas|jarviz|jarvys|djarvis|jarvas|jarbis|charvis|jervis)\b")
@@ -61,6 +64,27 @@ def montar_dica(programas=(), skills=()):
     if skills:
         extras.append("Skills: " + ", ".join(sorted(skills)) + ".")
     return " ".join([DICA_BASE] + extras)[:LIMITE_DICA]
+
+
+def texto_repetitivo(texto):
+    """Detecta alucinação de repetição sem rejeitar frases normais.
+
+    Em carga alta o decodificador às vezes devolve a mesma palavra ou bloco
+    muitas vezes ("computador ... computador ..."). Esse texto não deve chegar
+    ao cérebro como um comando novo, porque pode disparar uma ação errada.
+    """
+    palavras = re.findall(r"[\wÀ-ÿ]+", texto.casefold())
+    if len(palavras) < 10:
+        return False
+    distintas = len(set(palavras)) / len(palavras)
+    if distintas < 0.42:
+        return True
+    for tamanho in (2, 3):
+        blocos = [tuple(palavras[i:i + tamanho])
+                  for i in range(len(palavras) - tamanho + 1)]
+        if blocos and max(collections.Counter(blocos).values()) >= 3:
+            return True
+    return False
 
 
 # Nivelar pelo PICO não ajudava nada: um estalo manda no ganho da frase
@@ -206,7 +230,10 @@ class Ouvinte:
 
     def __init__(self, ao_texto, ao_nivel=None, microfone="Microphone (Realtek(R) Audio)",
                  microfones=None, automatico=False, modelo="medium", dispositivo="cuda",
-                 beam=5, dica=None, confianca_minima=-1.0, sem_fala_maxima=0.7):
+                 beam=5, dica=None, confianca_minima=-1.0, sem_fala_maxima=0.7,
+                 temperatura=(0.0, 0.2), compressao_maxima=2.4,
+                 silencio_fim_s=SILENCIO_FIM_S, limiar_inicio=LIMIAR_INICIO,
+                 limiar_silencio=LIMIAR_SILENCIO):
         self.ao_texto = ao_texto
         self.ao_nivel = ao_nivel
         nomes = microfones if microfones is not None else microfone
@@ -225,6 +252,11 @@ class Ouvinte:
         self.dispositivo = dispositivo
         self.beam = beam
         self.dica = dica or DICA_BASE
+        self.temperatura = tuple(temperatura)
+        self.compressao_maxima = float(compressao_maxima)
+        self.silencio_fim_s = float(silencio_fim_s)
+        self.limiar_inicio = float(limiar_inicio)
+        self.limiar_silencio = float(limiar_silencio)
         # Transcrição com confiança baixa é chute do Whisper em cima de ruído:
         # "Eu acho." no lugar de "Jarvis, que horas são". Melhor descartar.
         self.confianca_minima = confianca_minima
@@ -252,6 +284,7 @@ class Ouvinte:
                        "microfones_ativos": [], "erros_microfones": {},
                        "ultimo_microfone": None, "blocos_por_microfone": {},
                        "modo_microfone": self.modo_microfone, "nivel": 0.0,
+                       "descartados_repeticao": 0,
                        "fontes_cancelamento": [], "fontes_cancelamento_ativas": []}
 
     # ---- controle ----------------------------------------------------------
@@ -488,7 +521,7 @@ class Ouvinte:
         trecho = None
         silencio = 0
         n_pre = int(PRE_ROLL_S * SR / BLOCO)
-        n_fim = int(SILENCIO_FIM_S * SR / BLOCO)
+        n_fim = int(self.silencio_fim_s * SR / BLOCO)
         n_max = int(FALA_MAX_S * SR / BLOCO)
         escuta = []                       # fala captada enquanto o JARVIS fala
         while not self.parar.is_set():
@@ -507,7 +540,7 @@ class Ouvinte:
                 escuta.append(bloco)
                 escuta = escuta[-int(1.5 * SR / BLOCO):]
                 rms = float(np.sqrt(np.mean(bloco ** 2)))
-                if self.eco.processar(rms, p >= LIMIAR_SILENCIO):
+                if self.eco.processar(rms, p >= self.limiar_silencio):
                     self.falando.clear()
                     if self.ao_interromper:
                         self.ao_interromper()
@@ -520,13 +553,13 @@ class Ouvinte:
             if trecho is None:
                 pre.append(bloco)
                 pre = pre[-n_pre:]
-                if p >= LIMIAR_INICIO:
+                if p >= self.limiar_inicio:
                     trecho, silencio = list(pre), 0
                     # Hora em que a fala começou, descontando o pré-roll já guardado.
                     inicio_trecho = time.monotonic() - len(pre) * BLOCO / SR
             else:
                 trecho.append(bloco)
-                silencio = silencio + 1 if p < LIMIAR_SILENCIO else 0
+                silencio = silencio + 1 if p < self.limiar_silencio else 0
                 if silencio >= n_fim or len(trecho) >= n_max:
                     if len(trecho) - silencio > 6:  # ignora estalos de menos de ~0,2 s
                         audio = np.concatenate(trecho)
@@ -575,14 +608,21 @@ class Ouvinte:
             audio = normalizar(audio)
             segmentos, _ = modelo.transcribe(
                 audio, language="pt", beam_size=self.beam, vad_filter=False,
-                condition_on_previous_text=False, temperature=0.0,
-                initial_prompt=self.dica,
+                condition_on_previous_text=False, temperature=self.temperatura,
+                compression_ratio_threshold=self.compressao_maxima,
+                log_prob_threshold=-1.0, no_speech_threshold=self.sem_fala_maxima,
+                suppress_blank=True, without_timestamps=True,
+                initial_prompt=self.dica, hotwords=self.dica,
             )
             segmentos = list(segmentos)
             texto = " ".join(s.text for s in segmentos).strip()
             confianca = float(np.mean([s.avg_logprob for s in segmentos])) if segmentos else -9.0
             sem_fala = float(np.mean([s.no_speech_prob for s in segmentos])) if segmentos else 1.0
             self.estado["ultima_confianca"] = round(confianca, 2)
+            repetitivo = bool(texto and texto_repetitivo(texto))
+            if repetitivo:
+                self.estado["descartados_repeticao"] += 1
+                texto = ""
             if texto and (confianca < self.confianca_minima or sem_fala > self.sem_fala_maxima):
                 self.estado["descartados_sem_confianca"] += 1
                 texto = ""

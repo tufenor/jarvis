@@ -50,7 +50,12 @@
     "automatico": false,
     "whisper": "medium",
     "beam": 5,
-    "confianca_minima": -1.0
+    "confianca_minima": -1.0,
+    "temperatura": [0.0, 0.2],
+    "compressao_maxima": 2.4,
+    "silencio_fim_s": 0.95,
+    "limiar_inicio": 0.50,
+    "limiar_silencio": 0.30
   },
   "janela": {
     "tela_chamada": 1,

@@ -1065,3 +1065,20 @@ lista), headset USB. O Intelbras funciona, mas por ser câmera a qualidade
 - A Alexa já encaminha texto pela intenção de comando; não há ainda prova de
   deploy/credenciais MQTT nem de teste físico de despertar, portanto a ponta
   Alexa permanece pendente de configuração privada e teste no console.
+
+## Reconhecimento de voz: filtragem e estabilidade (04/11/2026)
+
+- O diagnóstico ao vivo encontrou Whisper médio na GPU, cerca de 6 s por trecho,
+  carga do sistema acima de 90% e o microfone Intelbras captando em nível baixo.
+- O VAD passou a aceitar pausas de até 0,95 s e usa limiares ajustáveis no
+  `config.json`, evitando cortar frases brasileiras no meio.
+- A transcrição agora usa uma segunda temperatura de decodificação, limite de
+  compressão e palavras quentes do vocabulário do JARVIS. Saídas com repetição
+  anormal são descartadas antes de chegar ao cérebro, evitando comandos falsos.
+- A automação visual deixou de enumerar a árvore inteira quando não há filtro,
+  limita profundidade, tempo e quantidade de controles; isso evita que uma
+  leitura de tela consuma toda a CPU e atrase o microfone.
+- Validação: 247 testes `unittest`, `compileall` e `git diff --check` passaram.
+  A alteração será carregada no próximo reinício do JARVIS; o modelo de voz
+  continua sendo o `medium` local. Uma troca para `large-v3-turbo` exige baixar
+  um modelo adicional e ainda não foi feita.

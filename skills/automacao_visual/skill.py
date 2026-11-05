@@ -5,6 +5,7 @@ altera a máquina; clicar e preencher um formulário sempre passa pela
 confirmação falada do agente.
 """
 import asyncio
+import time
 from contextlib import contextmanager
 
 from jarvis.ferramentas import ErroFerramenta, Ferramenta
@@ -13,6 +14,8 @@ INTERATIVOS = {
     "Button", "CheckBox", "ComboBox", "Edit", "Hyperlink", "ListItem",
     "MenuItem", "RadioButton", "TabItem", "TreeItem", "Document",
 }
+LIMITE_LEITURA_S = 3.0
+LIMITE_CONTROLES = 80
 
 
 def _desktop():
@@ -67,9 +70,25 @@ def _janela(titulo):
 
 def _controles(janela, nome=None, tipo=None):
     esperado = (nome or "").strip().casefold()
-    tipo = (tipo or "").strip().casefold()
+    tipo_original = (tipo or "").strip()
+    tipo = tipo_original.casefold()
+    if not esperado and not tipo:
+        raise ErroFerramenta(
+            "para não travar o Windows, informe o nome ou o tipo do controle"
+        )
+    janela_obj = _janela(janela)
     encontrados = []
-    for controle in _janela(janela).descendants():
+    inicio = time.monotonic()
+    filtros = {"depth": 8}
+    if tipo:
+        filtros["control_type"] = tipo_original
+    try:
+        controles = janela_obj.iter_descendants(**filtros)
+    except (AttributeError, TypeError):
+        controles = iter(janela_obj.descendants(**filtros))
+    for controle in controles:
+        if time.monotonic() - inicio > LIMITE_LEITURA_S:
+            break
         try:
             info = controle.element_info
             texto = (info.name or "").strip()
@@ -83,6 +102,8 @@ def _controles(janela, nome=None, tipo=None):
             if not controle.is_visible() or not controle.is_enabled():
                 continue
             encontrados.append(controle)
+            if len(encontrados) >= LIMITE_CONTROLES:
+                break
         except Exception:
             continue
     return encontrados

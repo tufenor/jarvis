@@ -226,6 +226,11 @@ def inicializar_audio_em_background(config, app):
                 beam=m.get("beam", 5),
                 dica=montar_dica(config.get("programas", {}), _nomes_de_skills()),
                 confianca_minima=m.get("confianca_minima", -1.0),
+                temperatura=m.get("temperatura", [0.0, 0.2]),
+                compressao_maxima=m.get("compressao_maxima", 2.4),
+                silencio_fim_s=m.get("silencio_fim_s", 0.95),
+                limiar_inicio=m.get("limiar_inicio", 0.50),
+                limiar_silencio=m.get("limiar_silencio", 0.30),
             )
             try:
                 from .locutores import Locutores

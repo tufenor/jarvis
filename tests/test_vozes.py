@@ -453,7 +453,7 @@ class NarradorNaoVazaTests(unittest.TestCase):
 
 
 from jarvis.fala import engrossar
-from jarvis.ouvinte import RMS_ALVO, normalizar
+from jarvis.ouvinte import RMS_ALVO, normalizar, texto_repetitivo
 
 
 class NormalizarTests(unittest.TestCase):
@@ -485,6 +485,15 @@ class NormalizarTests(unittest.TestCase):
         """O alvo vale para a parte FALADA, não para a média com as pausas."""
         saida = normalizar(fala_sintetica(2.0) * 0.1)
         self.assertAlmostEqual(float(np.sqrt(np.mean(saida ** 2))), RMS_ALVO, delta=0.02)
+
+
+class RepeticaoDaTranscricaoTests(unittest.TestCase):
+    def test_detecta_hallucinacao_repetida(self):
+        texto = "abrir o computador de notas " * 4
+        self.assertTrue(texto_repetitivo(texto))
+
+    def test_nao_rejeita_frase_normal(self):
+        self.assertFalse(texto_repetitivo("Jarvis, abra o bloco de notas"))
 
 
 class EngrossarTests(unittest.TestCase):
