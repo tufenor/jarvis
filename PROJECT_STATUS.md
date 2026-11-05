@@ -1097,3 +1097,16 @@ lista), headset USB. O Intelbras funciona, mas por ser câmera a qualidade
 - Diagnóstico após a limpeza: Intelbras ativo, VAD pronto, sem erro de driver;
   a validação de compreensão final ainda precisa de uma frase falada pelo
   usuário em ambiente silencioso.
+
+## APIs Google do JARVIS (05/11/2026)
+
+- No projeto Google Cloud `JARVIS` (`airy-actor-513814-m0`) foram ativadas as
+  APIs usadas pelas skills atuais: Google Calendar API, Google Drive API,
+  Gmail API e YouTube Data API v3.
+- A ativação das APIs não autoriza a conta. Ainda é necessário o usuário criar
+  a tela de consentimento OAuth, adicionar o próprio e-mail como usuário de
+  teste, baixar a credencial OAuth para computador e salvar
+  `C:\JARVIS\dados\google_credenciais.json`.
+- O login e o consentimento devem ser feitos manualmente pelo usuário. Depois,
+  o comando `Jarvis, autoriza o Google` cria/renova
+  `C:\JARVIS\dados\google_token.json`; esses arquivos permanecem fora do Git.
