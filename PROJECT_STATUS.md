@@ -1131,3 +1131,10 @@ lista), headset USB. O Intelbras funciona, mas por ser câmera a qualidade
   YouTube (leitura) e Drive (busca/abertura) continuam no pedido.
 - Validação local: 262 testes passaram e o conjunto de escopos não contém mais
   `drive.file`.
+
+### Usuário de teste OAuth corrigido (05/11/2026)
+
+- A primeira inclusão de `tufenor@gmail.com` ficou apenas no formulário e não
+  foi persistida; por isso o Google respondeu `403 access_denied`.
+- A inclusão foi salva novamente e a tela agora confirma `1 usuário (1 de
+  teste, 0 outros)` no projeto JARVIS.
