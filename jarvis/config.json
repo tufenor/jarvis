@@ -53,9 +53,9 @@
     "confianca_minima": -0.72,
     "temperatura": [0.0, 0.2],
     "compressao_maxima": 2.4,
-    "silencio_fim_s": 0.70,
-    "limiar_inicio": 0.50,
-    "limiar_silencio": 0.30
+    "silencio_fim_s": 1.10,
+    "limiar_inicio": 0.30,
+    "limiar_silencio": 0.18
   },
   "janela": {
     "tela_chamada": 1,
