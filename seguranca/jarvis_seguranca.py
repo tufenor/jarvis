@@ -124,6 +124,23 @@ def enviar_telegram(cfg, texto, caminho_video=None):
     return False
 
 
+def enviar_drive(cfg, caminho_video):
+    """Envia o vídeo ao Drive sem impedir o alerta do Telegram."""
+    if not caminho_video or not cfg.get("google_drive", {}).get("ativado", True):
+        return False
+    try:
+        from google_drive_upload import upload_video
+
+        pasta = cfg.get("google_drive", {}).get("pasta", "JARVIS - Segurança")
+        arquivo = upload_video(caminho_video, pasta=pasta)
+        log(f"Google Drive: enviado {arquivo.get('name', 'vídeo')}")
+        return True
+    except Exception as exc:
+        # Não registrar a exceção completa: ela pode conter dados de autenticação.
+        log(f"Google Drive: não enviado ({type(exc).__name__})")
+        return False
+
+
 # ----------------------------------------------------------------- alerta
 def disparar_alerta(cfg):
     """Abre a tela vermelha e fala o aviso, sem travar a gravacao."""
@@ -226,6 +243,7 @@ def main():
         video = gravar_webcam(duracao, camera)
         if video:
             enviar_telegram(cfg, f"JARVIS: movimento detectado as {hora}", video)
+            enviar_drive(cfg, video)
         else:
             enviar_telegram(cfg, f"JARVIS: movimento detectado as {hora} "
                              "(webcam indisponivel, sem video)")

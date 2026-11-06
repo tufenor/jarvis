@@ -1147,3 +1147,18 @@ lista), headset USB. O Intelbras funciona, mas por ser câmera a qualidade
   verificação retornou corretamente nenhum arquivo.
 - O índice local de documentos ainda não foi criado: falta escolher uma pasta
   autorizada do Drive para evitar indexar todo o conteúdo pessoal por padrão.
+
+## Upload de vídeos de segurança no Google Drive (05/11/2026)
+
+- Criado `seguranca/google_drive_upload.py` com autorização separada e escopo
+  único `drive.file`; o token fica em `dados/google_drive_seguranca_token.json`
+  e não reutiliza o token amplo da Agenda/YouTube.
+- A vigilância agora envia cada MP4 para a pasta `JARVIS - Segurança` depois
+  de gravar, mantendo a cópia local por padrão. Se o Drive não estiver
+  autorizado ou estiver offline, o alerta e o Telegram continuam funcionando
+  e apenas o upload é registrado como pendente.
+- Criados `seguranca/autorizar_google_drive.py` e
+  `seguranca/autorizar_google_drive.bat` para o consentimento manual.
+- Validação local: `py_compile` dos módulos novos e da vigilância, além da
+  leitura do `seguranca/config.json`, passaram. A autorização e um upload real
+  ainda dependem da aprovação manual na conta Google.

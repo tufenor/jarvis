@@ -46,6 +46,19 @@ PRONTO. Para ligar a vigilancia:
    Clique duas vezes em:  rodar_vigilancia.bat
    (deixe a janela aberta; fechar desliga a vigilancia)
 
+UPLOAD AUTOMATICO NO GOOGLE DRIVE (OPCIONAL)
+------------------------------------------------
+   1. Confirme que google_credenciais.json existe em C:\JARVIS\dados.
+   2. Clique duas vezes em autorizar_google_drive.bat e aprove o acesso
+      somente na sua conta Google. O escopo é apenas criar os vídeos que
+      o próprio JARVIS enviar (drive.file).
+   3. Os vídeos vão para a pasta "JARVIS - Segurança". O arquivo local
+      permanece salvo por padrão como cópia de segurança.
+
+   A autorização do Drive é separada da Agenda/YouTube para evitar conflito
+   de escopos. Sem o token de Drive, a vigilância continua funcionando e
+   registra no log que o upload foi ignorado.
+
 COMANDOS NO CHAT PRIVADO DO BOT
 -----------------------------------
 Com a vigilancia rodando, o bot também aceita comandos do chat privado
