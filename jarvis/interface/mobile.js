@@ -80,13 +80,51 @@
     socket.onerror = function () { setConnection("error", "ERRO"); };
   }
 
+  function enviarComando(texto) {
+    texto = (texto || "").trim();
+    if (!texto) return Promise.resolve();
+    return post("/api/comando", { texto: texto })
+      .then(function () { notice("Comando enviado ao JARVIS.", "ok"); })
+      .catch(function (e) { notice("Comando recusado: " + e.message, "error"); });
+  }
+
   $("command-form").addEventListener("submit", function (ev) {
     ev.preventDefault();
     var texto = $("command").value.trim();
     if (!texto) return;
     $("command").value = "";
-    post("/api/comando", { texto: texto }).then(function () { notice("Comando enviado ao JARVIS.", "ok"); }).catch(function (e) { notice("Comando recusado: " + e.message, "error"); });
+    enviarComando(texto);
   });
+
+  // Push-to-talk usa o Web Speech API do navegador. Funciona offline em Chrome
+  // Android recentes; sem suporte (iOS Safari antigo), o botão fica desligado.
+  var Reco = window.SpeechRecognition || window.webkitSpeechRecognition;
+  var ptt = $("push-to-talk");
+  if (!Reco) {
+    ptt.disabled = true;
+    ptt.textContent = "FALAR (SEM SUPORTE)";
+  } else {
+    var reco = new Reco();
+    reco.lang = "pt-BR";
+    reco.continuous = false;
+    reco.interimResults = false;
+    var escutando = false;
+    reco.onstart = function () { escutando = true; ptt.setAttribute("aria-pressed", "true"); ptt.textContent = "OUVINDO…"; notice("Fale agora.", "ok"); };
+    reco.onerror = function (e) { escutando = false; ptt.setAttribute("aria-pressed", "false"); ptt.textContent = "FALAR"; notice("Reconhecimento falhou: " + (e.error || "sem permissão"), "error"); };
+    reco.onend = function () { escutando = false; ptt.setAttribute("aria-pressed", "false"); ptt.textContent = "FALAR"; };
+    reco.onresult = function (ev) {
+      var texto = "";
+      for (var i = 0; i < ev.results.length; i++) texto += ev.results[i][0].transcript;
+      texto = texto.trim();
+      if (!texto) { notice("Não entendi o que você falou.", "error"); return; }
+      $("command").value = texto;
+      enviarComando(texto);
+    };
+    ptt.addEventListener("click", function () {
+      if (escutando) { try { reco.stop(); } catch (_) {} return; }
+      try { reco.start(); } catch (_) { /* já ativo */ }
+    });
+  }
   $("listen").addEventListener("click", function () { post("/api/escutar").then(function () { notice("Microfone do PC aberto.", "ok"); }).catch(function () { notice("Não consegui abrir o microfone.", "error"); }); });
   $("cancel").addEventListener("click", function () { post("/api/cancelar").then(function () { notice("Tarefa cancelada.", "ok"); }).catch(function () { notice("Não consegui cancelar.", "error"); }); });
   $("check-presence").addEventListener("click", function () { nextPresenceCheck = Date.now() + 60 * 60 * 1000; enviarPresenca("manual"); });

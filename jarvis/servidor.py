@@ -25,6 +25,8 @@ from .ferramentas import (ErroFerramenta, criar_ferramentas,
                           criar_ferramentas_de_skills, validar)
 from .skills import Skills
 from .placa import ACOES_LUZ, Placa, agente_energia_no_ar, descrever_erro
+from .satelite import (FilaSatelite, PonteCelular,
+                       carregar_ou_criar_token, criar_router as criar_router_satelite)
 from .simulador import AgenteSimulado
 
 INTERFACE = PASTA / "interface"
@@ -136,7 +138,8 @@ async def vigiar_cerebro(agente, painel):
             falhas = 0
 
 
-def criar_agente(config, painel, placa, cerebro=None, abrir=None, voz=None, ouvinte=None, janela=None):
+def criar_agente(config, painel, placa, cerebro=None, abrir=None, voz=None, ouvinte=None,
+                 janela=None, ponte_celular=None):
     if config["cerebro"]["tipo"] == "simulado" and cerebro is None:
         return AgenteSimulado(painel)
     extras = {"abrir": abrir} if abrir else {}
@@ -149,7 +152,7 @@ def criar_agente(config, painel, placa, cerebro=None, abrir=None, voz=None, ouvi
     diario = Diario(PASTA.parent / "dados" / "diario")
     contexto = {"config": config, "placa": placa, "janela": janela,
                 "painel": painel, "abrir": abrir or _abrir_padrao,
-                "memoria": memoria}
+                "memoria": memoria, "celular": ponte_celular}
     skills = Skills(contexto)
     ferramentas.update(skills.ferramentas())
     ferramentas.update({f.nome: f for f in criar_ferramentas_de_skills(skills)})
@@ -176,7 +179,13 @@ def criar_app(config, placa=None, iniciar_vigias=True, cerebro=None, abrir=None,
     incidentes = Incidentes(PASTA.parent / "dados" / "incidentes.jsonl")
     painel = Painel(nome_cerebro=config["cerebro"]["tipo"], incidentes=incidentes)
     placa = placa or Placa(config["placa"]["url"], config["placa"]["timeout_s"])
-    agente = criar_agente(config, painel, placa, cerebro, abrir, voz, ouvinte, janela)
+    # Token do satélite é separado do login do painel: o celular manda tudo
+    # com um cabeçalho em vez de carregar cookie.
+    token_satelite = carregar_ou_criar_token(PASTA.parent / "dados" / "satelite_token.txt")
+    fila_satelite = FilaSatelite()
+    ponte_celular = PonteCelular(fila_satelite)
+    agente = criar_agente(config, painel, placa, cerebro, abrir, voz, ouvinte, janela,
+                          ponte_celular=ponte_celular)
     luz_ligada = config.get("recursos", {}).get("luz", True)
     painel.recursos = {"luz": luz_ligada, "voz": voz is not None, "microfone": ouvinte is not None}
 
@@ -247,6 +256,8 @@ def criar_app(config, placa=None, iniciar_vigias=True, cerebro=None, abrir=None,
               "/api/bloqueio/status", "/api/bloqueio/desbloquear",
               "/api/bloqueio/microfones", "/api/bloqueio/microfone",
               "/api/bloqueio/rosto/status"}
+    # O satélite se autentica por token no cabeçalho, não pelo cookie do painel.
+    PREFIXOS_LIVRES = ("/api/satelite/",)
     LEITURAS_DURANTE_BLOQUEIO = {"/api/saude", "/api/diagnostico",
                                  "/api/bloqueio/status", "/api/bloqueio/desbloquear"}
 
@@ -256,7 +267,7 @@ def criar_app(config, placa=None, iniciar_vigias=True, cerebro=None, abrir=None,
 
         Protege por omissão: rota nova nasce protegida, em vez de alguém ter
         que lembrar de marcar cada uma."""
-        if pedido.url.path in LIVRES:
+        if pedido.url.path in LIVRES or pedido.url.path.startswith(PREFIXOS_LIVRES):
             return await seguir(pedido)
         pode, motivo = acesso.liberado(endereco_de(pedido), pedido.cookies.get(COOKIE))
         if pode:
@@ -567,5 +578,8 @@ def criar_app(config, placa=None, iniciar_vigias=True, cerebro=None, abrir=None,
         await painel.publicar()
         return {"ok": True}
 
+    app.include_router(criar_router_satelite(token_satelite, painel, fila_satelite))
+    app.state.satelite_token = token_satelite
+    app.state.satelite_fila = fila_satelite
     app.mount("/interface", StaticFiles(directory=INTERFACE), name="interface")
     return app
