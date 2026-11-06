@@ -46,6 +46,9 @@ PRONTO. Para ligar a vigilancia:
    Clique duas vezes em:  rodar_vigilancia.bat
    (deixe a janela aberta; fechar desliga a vigilancia)
 
+O Telegram é opcional quando o Google Drive está ativo: sem token/chat_id,
+o JARVIS ainda mostra o alerta local, grava a webcam e tenta enviar ao Drive.
+
 UPLOAD AUTOMATICO NO GOOGLE DRIVE (OPCIONAL)
 ------------------------------------------------
    1. Confirme que google_credenciais.json existe em C:\JARVIS\dados.

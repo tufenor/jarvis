@@ -38,13 +38,13 @@ def carregar_config():
         cfg = json.load(f)
     token = cfg.get("telegram_token", "")
     chat_id = cfg.get("telegram_chat_id", "")
-    if "COLOQUE" in str(token) or not token:
-        log("ERRO: preencha 'telegram_token' no config.json (veja LEIA-ME.txt)")
+    telegram_ok = bool(token and chat_id and "COLOQUE" not in str(token)
+                       and "COLOQUE" not in str(chat_id))
+    drive_ok = bool(cfg.get("google_drive", {}).get("ativado", False))
+    if not telegram_ok and not drive_ok:
+        log("ERRO: configure Telegram ou ative Google Drive no config.json")
         sys.exit(1)
-    if "COLOQUE" in str(chat_id) or not chat_id:
-        log("ERRO: preencha 'telegram_chat_id' no config.json "
-            "(rode descobrir_chat_id.bat para achar o seu)")
-        sys.exit(1)
+    cfg["_telegram_configurado"] = telegram_ok
     return cfg
 
 
@@ -210,11 +210,14 @@ def eventos_http(cfg):
 def main():
     cfg = carregar_config()
     import threading
-    from telegram_control import ouvir_comandos
     parar = threading.Event()
-    threading.Thread(target=ouvir_comandos, args=(cfg, parar),
-                     name="telegram-comandos", daemon=True).start()
-    log("Comandos Telegram ativos (somente chat privado autorizado)")
+    if cfg.get("_telegram_configurado"):
+        from telegram_control import ouvir_comandos
+        threading.Thread(target=ouvir_comandos, args=(cfg, parar),
+                         name="telegram-comandos", daemon=True).start()
+        log("Comandos Telegram ativos (somente chat privado autorizado)")
+    else:
+        log("Telegram desativado; vigilância seguirá com tela, gravação e Drive")
     modo = cfg.get("modo", "serial")
     cooldown = int(cfg.get("cooldown_segundos", 60))
     duracao = int(cfg.get("segundos_gravacao", 10))
@@ -223,7 +226,8 @@ def main():
     log("=" * 50)
     log(f"JARVIS vigilancia iniciada (modo={modo}, gravacao={duracao}s, "
         f"cooldown={cooldown}s)")
-    enviar_telegram(cfg, "JARVIS: vigilancia ligada e monitorando.")
+    if cfg.get("_telegram_configurado"):
+        enviar_telegram(cfg, "JARVIS: vigilancia ligada e monitorando.")
 
     fonte = eventos_serial(cfg) if modo == "serial" else eventos_http(cfg)
     ultimo_alerta = 0.0
@@ -233,7 +237,8 @@ def main():
         hora = datetime.datetime.now().strftime("%H:%M:%S")
         if not movimento:
             log(f"PIR voltou ao repouso as {hora}")
-            enviar_telegram(cfg, f"JARVIS: sensor voltou ao repouso as {hora}.")
+            if cfg.get("_telegram_configurado"):
+                enviar_telegram(cfg, f"JARVIS: sensor voltou ao repouso as {hora}.")
             continue
         if agora - ultimo_alerta < cooldown:
             continue  # evita varias gravacoes durante o mesmo episodio
@@ -242,11 +247,13 @@ def main():
         disparar_alerta(cfg)          # avisa o invasor enquanto grava
         video = gravar_webcam(duracao, camera)
         if video:
-            enviar_telegram(cfg, f"JARVIS: movimento detectado as {hora}", video)
+            if cfg.get("_telegram_configurado"):
+                enviar_telegram(cfg, f"JARVIS: movimento detectado as {hora}", video)
             enviar_drive(cfg, video)
         else:
-            enviar_telegram(cfg, f"JARVIS: movimento detectado as {hora} "
-                             "(webcam indisponivel, sem video)")
+            if cfg.get("_telegram_configurado"):
+                enviar_telegram(cfg, f"JARVIS: movimento detectado as {hora} "
+                                 "(webcam indisponivel, sem video)")
 
 
 if __name__ == "__main__":

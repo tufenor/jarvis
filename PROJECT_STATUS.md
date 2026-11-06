@@ -1162,3 +1162,6 @@ lista), headset USB. O Intelbras funciona, mas por ser câmera a qualidade
 - Validação local: `py_compile` dos módulos novos e da vigilância, além da
   leitura do `seguranca/config.json`, passaram. A autorização e um upload real
   ainda dependem da aprovação manual na conta Google.
+- A vigilância agora aceita o Drive como destino único: Telegram deixou de ser
+  obrigatório quando o upload do Drive está ativo. Sem Telegram configurado,
+  o alerta local, a gravação e o envio ao Drive continuam disponíveis.
