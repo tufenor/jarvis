@@ -98,11 +98,11 @@ def empacotar_hosted():
         )
     destino = PASTA / "alexa-hosted-code-configurado.zip"
     arquivos = {
-        PASTA / "lambda_function.py": "lambda_function.py",
-        PASTA / "mqtt_conexao.py": "mqtt_conexao.py",
-        PASTA / "requirements.txt": "requirements.txt",
-        RAIZ / "jarvis" / "alexa_protocolo.py": "alexa_protocolo.py",
-        config: "config_local.json",
+        PASTA / "lambda_function.py": "lambda/lambda_function.py",
+        PASTA / "mqtt_conexao.py": "lambda/mqtt_conexao.py",
+        PASTA / "requirements.txt": "lambda/requirements.txt",
+        RAIZ / "jarvis" / "alexa_protocolo.py": "lambda/alexa_protocolo.py",
+        config: "lambda/config_local.json",
     }
     with zipfile.ZipFile(destino, "w", zipfile.ZIP_DEFLATED) as pacote:
         for origem, dentro in arquivos.items():
