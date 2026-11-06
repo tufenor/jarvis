@@ -439,6 +439,11 @@ def criar_app(config, placa=None, iniciar_vigias=True, cerebro=None, abrir=None,
     async def presenca_mobile():
         return dict(painel.presenca_mobile)
 
+    @app.get("/api/presencas")
+    async def presencas_moveis():
+        """Presença efêmera separada por aparelho companheiro."""
+        return {k: dict(v) for k, v in painel.presencas_moveis.items()}
+
     @app.post("/api/presenca")
     async def atualizar_presenca_mobile(dados: PresencaMobile):
         """Recebe um heartbeat efêmero do telefone companheiro.
@@ -448,13 +453,14 @@ def criar_app(config, placa=None, iniciar_vigias=True, cerebro=None, abrir=None,
         """
         origem = (dados.origem or "a53").strip()[:40] or "a53"
         evento = (dados.evento or "heartbeat").strip()[:40] or "heartbeat"
+        origem = origem.lower().replace(" ", "-")
         presente = dados.presente
         if dados.latitude is not None and not -90 <= dados.latitude <= 90:
             raise HTTPException(400, "latitude inválida")
         if dados.longitude is not None and not -180 <= dados.longitude <= 180:
             raise HTTPException(400, "longitude inválida")
         precisao = None if dados.precisao_m is None else max(0.0, min(float(dados.precisao_m), 100000.0))
-        anterior = painel.presenca_mobile.get("presente")
+        anterior = painel.presencas_moveis.get(origem, {}).get("presente")
         painel.presenca_mobile = {
             "presente": presente,
             "origem": origem,
@@ -462,8 +468,10 @@ def criar_app(config, placa=None, iniciar_vigias=True, cerebro=None, abrir=None,
             "quando": agora_iso(),
             "precisao_m": round(precisao, 1) if precisao is not None else None,
         }
+        painel.presencas_moveis[origem] = dict(painel.presenca_mobile)
         if anterior != presente:
-            painel.registrar("presença", f"A53: {'presente' if presente else 'ausente' if presente is False else 'indeterminada'}")
+            estado = "presente" if presente else "ausente" if presente is False else "indeterminada"
+            painel.registrar("presença", f"{origem}: {estado}")
         await painel.publicar()
         return dict(painel.presenca_mobile)
 

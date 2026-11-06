@@ -8,6 +8,14 @@
   var nextPresenceCheck = 0;
   var deferredInstall = null;
 
+  function dispositivoAtual() {
+    var salvo = localStorage.getItem("jarvis-dispositivo");
+    if (salvo === "a53" || salvo === "iphone") return salvo;
+    return /iPhone|iPad|iPod/i.test(navigator.userAgent) ? "iphone" : "a53";
+  }
+
+  var dispositivo = dispositivoAtual();
+
   function notice(text, kind) {
     $("notice").textContent = text;
     $("notice").dataset.kind = kind || "";
@@ -25,17 +33,19 @@
   }
 
   function render(r) {
-    var a = r.agente || {}, p = r.placa || {}, pres = r.presenca_mobile || {};
+    var a = r.agente || {}, p = r.placa || {}, todos = r.presencas_moveis || {};
+    var pres = todos[dispositivo] || r.presenca_mobile || {};
     $("pc-state").textContent = (a.estado || "—").toUpperCase();
     $("board-state").textContent = p.online ? "ONLINE" : "OFFLINE";
     $("motion-state").textContent = p.movimento ? "DETECTADO" : "NENHUM";
     $("temperature").textContent = p.temperatura == null ? "—" : Number(p.temperatura).toFixed(0) + " °C";
     $("humidity").textContent = p.umidade == null ? "—" : Number(p.umidade).toFixed(0) + "%";
     $("phone-state").textContent = pres.presente === true ? "PRESENTE" : pres.presente === false ? "AUSENTE" : "INDETERMINADO";
+    $("phone-label").textContent = dispositivo === "iphone" ? "iPHONE" : "A53";
     $("hero-detail").textContent = a.detalhe || "aguardando comando";
     $("response").textContent = a.ultima_resposta || "—";
     $("last-speech").textContent = a.ultima_fala ? "Última fala: " + a.ultima_fala : "Nenhum comando enviado.";
-    if (pres.quando) $("presence-detail").textContent = "Última verificação: " + new Date(pres.quando).toLocaleString("pt-BR") + " · " + (pres.origem || "A53");
+    if (pres.quando) $("presence-detail").textContent = "Última verificação: " + new Date(pres.quando).toLocaleString("pt-BR") + " · " + (pres.origem || dispositivo);
 
     var movimento = !!p.movimento;
     if (movimento && !lastMotion && Date.now() >= nextPresenceCheck) {
@@ -46,7 +56,7 @@
   }
 
   function enviarPresenca(evento) {
-    var payload = { presente: null, origem: "a53", evento: evento };
+    var payload = { presente: null, origem: dispositivo, evento: evento };
     if (!navigator.geolocation) {
       return post("/api/presenca", payload).catch(function () {});
     }
@@ -55,7 +65,7 @@
       payload.latitude = pos.coords.latitude;
       payload.longitude = pos.coords.longitude;
       payload.precisao_m = pos.coords.accuracy;
-      post("/api/presenca", payload).then(function () { notice("Presença do A53 atualizada.", "ok"); }).catch(function () { notice("Não consegui atualizar a presença.", "error"); });
+      post("/api/presenca", payload).then(function () { notice("Presença de " + dispositivo.toUpperCase() + " atualizada.", "ok"); }).catch(function () { notice("Não consegui atualizar a presença.", "error"); });
     }, function () {
       post("/api/presenca", payload).then(function () { notice("Localização indisponível; presença ficou indeterminada.", ""); }).catch(function () {});
     }, { enableHighAccuracy: false, maximumAge: 15 * 60 * 1000, timeout: 8000 });
@@ -80,6 +90,13 @@
   $("listen").addEventListener("click", function () { post("/api/escutar").then(function () { notice("Microfone do PC aberto.", "ok"); }).catch(function () { notice("Não consegui abrir o microfone.", "error"); }); });
   $("cancel").addEventListener("click", function () { post("/api/cancelar").then(function () { notice("Tarefa cancelada.", "ok"); }).catch(function () { notice("Não consegui cancelar.", "error"); }); });
   $("check-presence").addEventListener("click", function () { nextPresenceCheck = Date.now() + 60 * 60 * 1000; enviarPresenca("manual"); });
+  $("device-select").value = dispositivo;
+  $("device-select").addEventListener("change", function () {
+    dispositivo = this.value;
+    localStorage.setItem("jarvis-dispositivo", dispositivo);
+    $("phone-label").textContent = dispositivo === "iphone" ? "iPHONE" : "A53";
+    notice("Aparelho selecionado: " + dispositivo.toUpperCase() + ".", "ok");
+  });
 
   window.addEventListener("beforeinstallprompt", function (ev) { ev.preventDefault(); deferredInstall = ev; $("install").hidden = false; });
   $("install").addEventListener("click", function () { if (!deferredInstall) return; deferredInstall.prompt(); deferredInstall = null; $("install").hidden = true; });

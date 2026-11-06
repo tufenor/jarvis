@@ -57,6 +57,9 @@ class Painel:
             "quando": None,
             "precisao_m": None,
         }
+        # Presença por aparelho companheiro (A53, iPhone, etc.).
+        # Mantemos o último registro em presenca_mobile por compatibilidade.
+        self.presencas_moveis = {}
 
     # ---- mudanças -------------------------------------------------------
 
@@ -114,6 +117,7 @@ class Painel:
             "vozes": list(self.vozes),
             "skills": list(self.skills),
             "presenca_mobile": dict(self.presenca_mobile),
+            "presencas_moveis": {k: dict(v) for k, v in self.presencas_moveis.items()},
             "alertas": self.alertas(),
             "atividade": list(self.atividade),
         }

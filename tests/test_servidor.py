@@ -71,6 +71,15 @@ class ServidorTests(unittest.TestCase):
             self.assertEqual(r.status_code, 200)
             self.assertNotIn("latitude", r.json())
             self.assertEqual(c.get("/api/presenca").json()["presente"], True)
+            self.assertEqual(c.get("/api/presencas").json()["a53"]["presente"], True)
+
+    def test_presencas_de_dois_aparelhos_ficam_separadas(self):
+        with self.cliente() as c:
+            for origem in ("a53", "iphone"):
+                r = c.post("/api/presenca", json={"presente": True, "origem": origem})
+                self.assertEqual(r.status_code, 200)
+            dados = c.get("/api/presencas").json()
+            self.assertEqual(set(dados), {"a53", "iphone"})
 
     def test_status_facial_fica_local_e_disponivel(self):
         with self.cliente() as c:

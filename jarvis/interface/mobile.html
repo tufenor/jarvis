@@ -32,7 +32,7 @@
       <article class="card metric"><span>PC</span><strong id="pc-state">—</strong></article>
       <article class="card metric"><span>PLACA</span><strong id="board-state">—</strong></article>
       <article class="card metric"><span>MOVIMENTO</span><strong id="motion-state">—</strong></article>
-      <article class="card metric"><span>A53</span><strong id="phone-state">—</strong></article>
+      <article class="card metric"><span id="phone-label">A53</span><strong id="phone-state">—</strong></article>
       <article class="card metric"><span>TEMPERATURA</span><strong id="temperature">—</strong></article>
       <article class="card metric"><span>UMIDADE</span><strong id="humidity">—</strong></article>
     </section>
@@ -61,10 +61,16 @@
       <div class="section-head">
         <div>
           <p class="eyebrow">PRESENÇA</p>
-          <h2 id="presence-title">Sinal do A53</h2>
+          <h2 id="presence-title">Sinal do aparelho</h2>
         </div>
         <button class="secondary compact" id="check-presence" type="button">VERIFICAR AGORA</button>
       </div>
+      <label class="device-picker" for="device-select">Este aparelho
+        <select id="device-select">
+          <option value="a53">Galaxy A53</option>
+          <option value="iphone">iPhone</option>
+        </select>
+      </label>
       <p class="muted" id="presence-detail">A primeira verificação ocorre quando o sensor detectar movimento; depois, no máximo uma vez por hora.</p>
     </section>
 

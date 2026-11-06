@@ -27,6 +27,8 @@ h1 { font-size: clamp(1.35rem, 6vw, 2rem); letter-spacing: -.02em; }
 h2 { font-size: 1.05rem; letter-spacing: .01em; }
 .eyebrow { color: var(--muted); font: 700 .68rem/1.2 var(--mono); letter-spacing: .16em; }
 .muted { color: var(--muted); }
+.device-picker { display: grid; gap: .4rem; margin-top: 1rem; color: var(--muted); font-size: .78rem; letter-spacing: .08em; text-transform: uppercase; }
+.device-picker select { width: 100%; border: 1px solid var(--line); border-radius: .7rem; padding: .8rem .9rem; background: #0b1822; color: var(--text); font: inherit; }
 .connection { padding: 6px 9px; border: 1px solid var(--line); border-radius: 999px; color: var(--muted); font: 700 .66rem var(--mono); letter-spacing: .08em; }
 .connection[data-state="online"] { border-color: var(--cyan); color: var(--cyan); }
 .connection[data-state="error"] { border-color: var(--red); color: var(--red); }
