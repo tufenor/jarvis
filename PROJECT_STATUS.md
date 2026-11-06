@@ -1165,3 +1165,9 @@ lista), headset USB. O Intelbras funciona, mas por ser câmera a qualidade
 - A vigilância agora aceita o Drive como destino único: Telegram deixou de ser
   obrigatório quando o upload do Drive está ativo. Sem Telegram configurado,
   o alerta local, a gravação e o envio ao Drive continuam disponíveis.
+- A gravação de vigilância passou a contar rostos localmente com YuNet durante
+  o clipe. Dois ou mais rostos são marcados como outra pessoa detectada; o
+  PIR continua sendo o gatilho e não há captura contínua da webcam.
+- Com `google_drive.apagar_local_apos_upload=true`, a cópia MP4 é removida
+  somente depois que o Drive confirma o upload. Validação: modelo YuNet
+  carregado, `py_compile` e 268 testes `unittest` passaram.

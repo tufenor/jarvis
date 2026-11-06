@@ -56,7 +56,13 @@ UPLOAD AUTOMATICO NO GOOGLE DRIVE (OPCIONAL)
       somente na sua conta Google. O escopo é apenas criar os vídeos que
       o próprio JARVIS enviar (drive.file).
    3. Os vídeos vão para a pasta "JARVIS - Segurança". O arquivo local
-      permanece salvo por padrão como cópia de segurança.
+      é apagado depois que o upload é confirmado quando
+      `apagar_local_apos_upload` está true.
+
+   Durante cada clipe o JARVIS também conta rostos localmente. Dois ou mais
+   rostos são registrados como "outra pessoa detectada no quarto" e essa
+   informação acompanha o vídeo. O PIR continua sendo o gatilho principal;
+   não há captura contínua da webcam sem movimento.
 
    A autorização do Drive é separada da Agenda/YouTube para evitar conflito
    de escopos. Sem o token de Drive, a vigilância continua funcionando e

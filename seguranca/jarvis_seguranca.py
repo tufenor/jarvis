@@ -49,8 +49,24 @@ def carregar_config():
 
 
 # ----------------------------------------------------------------- webcam
-def gravar_webcam(segundos, indice_camera):
-    """Grava N segundos da webcam. Retorna o caminho do arquivo ou None."""
+def _detector_de_rostos():
+    """Carrega o detector local opcional usado para contar rostos no clipe."""
+    try:
+        import cv2
+        modelo = os.path.join(
+            os.path.dirname(BASE), "modelos", "rosto",
+            "face_detection_yunet_2023mar.onnx",
+        )
+        if not os.path.isfile(modelo) or not hasattr(cv2, "FaceDetectorYN_create"):
+            return None
+        return cv2.FaceDetectorYN_create(modelo, "", (320, 320), 0.7, 0.3, 500)
+    except Exception as exc:
+        log(f"Detecção facial indisponível ({type(exc).__name__})")
+        return None
+
+
+def gravar_webcam(segundos, indice_camera, analisar_rostos=False):
+    """Grava N segundos; opcionalmente devolve também o maior número de rostos."""
     try:
         import cv2
     except ImportError:
@@ -76,12 +92,24 @@ def gravar_webcam(segundos, indice_camera):
         cap.read()
 
     quadros = []
+    detector = _detector_de_rostos() if analisar_rostos else None
+    maior_numero_rostos = 0
     inicio = time.time()
     while time.time() - inicio < segundos:
         ok, frame = cap.read()
         if not ok:
             break
         quadros.append(frame)
+        if detector is not None:
+            try:
+                altura, largura = frame.shape[:2]
+                detector.setInputSize((largura, altura))
+                _, rostos = detector.detect(frame)
+                quantidade = 0 if rostos is None else len(rostos)
+                maior_numero_rostos = max(maior_numero_rostos, quantidade)
+            except Exception:
+                # A gravação não deve falhar só porque o modelo facial falhou.
+                detector = None
     duracao = time.time() - inicio
     cap.release()
 
@@ -97,6 +125,9 @@ def gravar_webcam(segundos, indice_camera):
         escritor.write(frame)
     escritor.release()
     log(f"Gravado: {nome} ({len(quadros)} quadros, {duracao:.1f}s, {fps:.1f} fps)")
+    if analisar_rostos:
+        log(f"Maior número de rostos no clipe: {maior_numero_rostos}")
+        return caminho, maior_numero_rostos
     return caminho
 
 
@@ -134,6 +165,12 @@ def enviar_drive(cfg, caminho_video):
         pasta = cfg.get("google_drive", {}).get("pasta", "JARVIS - Segurança")
         arquivo = upload_video(caminho_video, pasta=pasta)
         log(f"Google Drive: enviado {arquivo.get('name', 'vídeo')}")
+        if cfg.get("google_drive", {}).get("apagar_local_apos_upload", False):
+            try:
+                os.remove(caminho_video)
+                log("Cópia local apagada após confirmação do upload")
+            except OSError as exc:
+                log(f"Drive enviado, mas não consegui apagar a cópia local ({type(exc).__name__})")
         return True
     except Exception as exc:
         # Não registrar a exceção completa: ela pode conter dados de autenticação.
@@ -222,6 +259,7 @@ def main():
     cooldown = int(cfg.get("cooldown_segundos", 60))
     duracao = int(cfg.get("segundos_gravacao", 10))
     camera = int(cfg.get("indice_camera", 0))
+    analisar_rostos = bool(cfg.get("detectar_outra_pessoa", True))
 
     log("=" * 50)
     log(f"JARVIS vigilancia iniciada (modo={modo}, gravacao={duracao}s, "
@@ -245,10 +283,20 @@ def main():
         ultimo_alerta = agora
         log(f"MOVIMENTO detectado as {hora}")
         disparar_alerta(cfg)          # avisa o invasor enquanto grava
-        video = gravar_webcam(duracao, camera)
+        gravacao = gravar_webcam(duracao, camera, analisar_rostos=analisar_rostos)
+        if isinstance(gravacao, tuple):
+            video, quantidade_rostos = gravacao
+        else:
+            video, quantidade_rostos = gravacao, 0
         if video:
+            outra_pessoa = quantidade_rostos >= 2
+            if outra_pessoa:
+                log("Duas ou mais pessoas detectadas no clipe")
+            legenda = f"JARVIS: movimento detectado as {hora}"
+            if outra_pessoa:
+                legenda += "; outra pessoa detectada no quarto"
             if cfg.get("_telegram_configurado"):
-                enviar_telegram(cfg, f"JARVIS: movimento detectado as {hora}", video)
+                enviar_telegram(cfg, legenda, video)
             enviar_drive(cfg, video)
         else:
             if cfg.get("_telegram_configurado"):
