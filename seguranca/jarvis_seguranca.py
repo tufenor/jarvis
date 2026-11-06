@@ -65,8 +65,29 @@ def _detector_de_rostos():
         return None
 
 
-def gravar_webcam(segundos, indice_camera, analisar_rostos=False):
-    """Grava N segundos; opcionalmente devolve também o maior número de rostos."""
+def _perfil_facial_local():
+    """Carrega o vetor local cadastrado sem ler ou guardar imagens."""
+    try:
+        import numpy as np
+        caminho = os.path.join(os.path.dirname(BASE), "dados", "rosto.json")
+        with open(caminho, encoding="utf-8") as arquivo:
+            dados = json.load(arquivo)
+        vetor = np.asarray(dados["embedding"], dtype=np.float32).reshape(-1)
+        norma = float(np.linalg.norm(vetor))
+        if norma <= 1e-8:
+            return None, ""
+        return vetor / norma, str(dados.get("nome", "Gabriel"))
+    except (OSError, ValueError, KeyError, TypeError):
+        return None, ""
+
+
+def gravar_webcam(segundos, indice_camera, analisar_rostos=False,
+                  reconhecer_usuario=False, limiar_rosto=0.363):
+    """Grava N segundos e analisa rostos localmente, quando configurado.
+
+    O retorno normal continua sendo o caminho do vídeo. Com análise ativada,
+    retorna ``(caminho, maior_numero_rostos, usuario_confirmado)``.
+    """
     try:
         import cv2
     except ImportError:
@@ -93,7 +114,22 @@ def gravar_webcam(segundos, indice_camera, analisar_rostos=False):
 
     quadros = []
     detector = _detector_de_rostos() if analisar_rostos else None
+    reconhecedor = None
+    perfil, _ = _perfil_facial_local() if reconhecer_usuario else (None, "")
+    if detector is not None and perfil is not None:
+        try:
+            import cv2
+            modelo = os.path.join(
+                os.path.dirname(BASE), "modelos", "rosto",
+                "face_recognition_sface_2021dec.onnx",
+            )
+            if os.path.isfile(modelo) and hasattr(cv2, "FaceRecognizerSF_create"):
+                reconhecedor = cv2.FaceRecognizerSF_create(modelo, "")
+        except Exception as exc:
+            log(f"Reconhecimento facial indisponível ({type(exc).__name__})")
     maior_numero_rostos = 0
+    acertos_usuario = 0
+    usuario_confirmado = False
     inicio = time.time()
     while time.time() - inicio < segundos:
         ok, frame = cap.read()
@@ -107,6 +143,18 @@ def gravar_webcam(segundos, indice_camera, analisar_rostos=False):
                 _, rostos = detector.detect(frame)
                 quantidade = 0 if rostos is None else len(rostos)
                 maior_numero_rostos = max(maior_numero_rostos, quantidade)
+                if reconhecedor is not None and rostos is not None and len(rostos):
+                    principal = max(rostos, key=lambda rosto: float(rosto[2] * rosto[3]))
+                    alinhado = reconhecedor.alignCrop(frame, principal)
+                    caracteristica = reconhecedor.feature(alinhado).reshape(-1)
+                    import numpy as np
+                    norma = float(np.linalg.norm(caracteristica))
+                    if norma > 1e-8:
+                        score = float(np.dot(caracteristica / norma, perfil))
+                        if score >= float(limiar_rosto):
+                            acertos_usuario += 1
+                            if acertos_usuario >= 3:
+                                usuario_confirmado = True
             except Exception:
                 # A gravação não deve falhar só porque o modelo facial falhou.
                 detector = None
@@ -127,7 +175,10 @@ def gravar_webcam(segundos, indice_camera, analisar_rostos=False):
     log(f"Gravado: {nome} ({len(quadros)} quadros, {duracao:.1f}s, {fps:.1f} fps)")
     if analisar_rostos:
         log(f"Maior número de rostos no clipe: {maior_numero_rostos}")
-        return caminho, maior_numero_rostos
+        if reconhecer_usuario and perfil is not None:
+            log("Rosto do operador confirmado" if usuario_confirmado
+                else "Rosto do operador não confirmado")
+        return caminho, maior_numero_rostos, usuario_confirmado
     return caminho
 
 
@@ -260,6 +311,8 @@ def main():
     duracao = int(cfg.get("segundos_gravacao", 10))
     camera = int(cfg.get("indice_camera", 0))
     analisar_rostos = bool(cfg.get("detectar_outra_pessoa", True))
+    reconhecer_usuario = bool(cfg.get("reconhecer_usuario", True))
+    limiar_rosto = float(cfg.get("limiar_rosto", 0.363))
 
     log("=" * 50)
     log(f"JARVIS vigilancia iniciada (modo={modo}, gravacao={duracao}s, "
@@ -282,23 +335,35 @@ def main():
             continue  # evita varias gravacoes durante o mesmo episodio
         ultimo_alerta = agora
         log(f"MOVIMENTO detectado as {hora}")
-        disparar_alerta(cfg)          # avisa o invasor enquanto grava
-        gravacao = gravar_webcam(duracao, camera, analisar_rostos=analisar_rostos)
+        gravacao = gravar_webcam(
+            duracao, camera, analisar_rostos=analisar_rostos,
+            reconhecer_usuario=reconhecer_usuario, limiar_rosto=limiar_rosto,
+        )
         if isinstance(gravacao, tuple):
-            video, quantidade_rostos = gravacao
+            video, quantidade_rostos, usuario_confirmado = gravacao
         else:
-            video, quantidade_rostos = gravacao, 0
+            video, quantidade_rostos, usuario_confirmado = gravacao, 0, False
         if video:
             outra_pessoa = quantidade_rostos >= 2
+            presenca_confirmada = usuario_confirmado and not outra_pessoa
+            if not presenca_confirmada:
+                disparar_alerta(cfg)
+            else:
+                log("Presença do operador confirmada; alerta visual não disparado")
             if outra_pessoa:
                 log("Duas ou mais pessoas detectadas no clipe")
             legenda = f"JARVIS: movimento detectado as {hora}"
             if outra_pessoa:
                 legenda += "; outra pessoa detectada no quarto"
+            elif usuario_confirmado:
+                legenda += "; Gabriel confirmado pela câmera"
+            else:
+                legenda += "; rosto não confirmado"
             if cfg.get("_telegram_configurado"):
                 enviar_telegram(cfg, legenda, video)
             enviar_drive(cfg, video)
         else:
+            disparar_alerta(cfg)
             if cfg.get("_telegram_configurado"):
                 enviar_telegram(cfg, f"JARVIS: movimento detectado as {hora} "
                                  "(webcam indisponivel, sem video)")

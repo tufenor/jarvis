@@ -1174,3 +1174,8 @@ lista), headset USB. O Intelbras funciona, mas por ser câmera a qualidade
 - A autorização separada do Drive foi concluída e uma leitura autenticada da
   API respondeu sem erros. Nenhum vídeo de teste foi enviado; o primeiro envio
   acontecerá quando a vigilância detectar movimento e gravar um clipe real.
+- A vigilância agora tenta confirmar o operador pelo vetor facial local durante
+  o mesmo clipe. Se houver um único rosto confirmado, o alerta visual não é
+  disparado; com dois ou mais rostos, ou rosto não confirmado, o alerta e o
+  upload continuam. Como `dados/rosto.json` ainda não existe, a confirmação
+  facial permanece inativa até o cadastro do rosto. Validação: 268 testes OK.

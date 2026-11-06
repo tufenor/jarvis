@@ -62,7 +62,10 @@ UPLOAD AUTOMATICO NO GOOGLE DRIVE (OPCIONAL)
    Durante cada clipe o JARVIS também conta rostos localmente. Dois ou mais
    rostos são registrados como "outra pessoa detectada no quarto" e essa
    informação acompanha o vídeo. O PIR continua sendo o gatilho principal;
-   não há captura contínua da webcam sem movimento.
+   não há captura contínua da webcam sem movimento. Se houver um perfil facial
+   local cadastrado e seu rosto for confirmado sozinho, o alerta vermelho não
+   é exibido; o vídeo ainda pode ser enviado ao Drive para auditoria. Em baixa
+   luz ou sem perfil, o sistema não assume que é você e mantém o alerta.
 
    A autorização do Drive é separada da Agenda/YouTube para evitar conflito
    de escopos. Sem o token de Drive, a vigilância continua funcionando e
