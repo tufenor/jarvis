@@ -1171,3 +1171,6 @@ lista), headset USB. O Intelbras funciona, mas por ser câmera a qualidade
 - Com `google_drive.apagar_local_apos_upload=true`, a cópia MP4 é removida
   somente depois que o Drive confirma o upload. Validação: modelo YuNet
   carregado, `py_compile` e 268 testes `unittest` passaram.
+- A autorização separada do Drive foi concluída e uma leitura autenticada da
+  API respondeu sem erros. Nenhum vídeo de teste foi enviado; o primeiro envio
+  acontecerá quando a vigilância detectar movimento e gravar um clipe real.
