@@ -42,6 +42,20 @@ class CodigoBloqueio(BaseModel):
     codigo: str
 
 
+class PresencaMobile(BaseModel):
+    """Sinal efêmero do telefone companheiro.
+
+    A aplicação pode enviar somente presença (mais econômico) ou uma posição
+    aproximada. O servidor arredonda e nunca persiste coordenadas.
+    """
+    presente: bool | None = None
+    origem: str = "a53"
+    evento: str = "heartbeat"
+    latitude: float | None = None
+    longitude: float | None = None
+    precisao_m: float | None = None
+
+
 def endereco_de(pedido):
     """IP de quem está pedindo. Sem confiar em cabeçalho que o cliente escolhe:
     X-Forwarded-For é fácil de forjar e aqui não há proxy nenhum na frente."""
@@ -290,6 +304,21 @@ def criar_app(config, placa=None, iniciar_vigias=True, cerebro=None, abrir=None,
     async def tela_de_bloqueio():
         return FileResponse(INTERFACE / "bloqueio.html")
 
+    @app.get("/mobile")
+    async def painel_mobile():
+        """Painel instalável (PWA) para o Galaxy A53."""
+        return FileResponse(INTERFACE / "mobile.html")
+
+    @app.get("/mobile-manifest.webmanifest")
+    async def manifest_mobile():
+        return FileResponse(INTERFACE / "mobile-manifest.webmanifest",
+                            media_type="application/manifest+json")
+
+    @app.get("/mobile-sw.js")
+    async def service_worker_mobile():
+        return FileResponse(INTERFACE / "mobile-sw.js",
+                            media_type="application/javascript")
+
     @app.get("/api/bloqueio/status")
     async def status_do_bloqueio():
         bloqueio_acesso.recarregar()
@@ -405,6 +434,38 @@ def criar_app(config, placa=None, iniciar_vigias=True, cerebro=None, abrir=None,
     async def estado_agora():
         """O mesmo retrato que vai pelo WebSocket, para quem prefere pedir."""
         return painel.retrato()
+
+    @app.get("/api/presenca")
+    async def presenca_mobile():
+        return dict(painel.presenca_mobile)
+
+    @app.post("/api/presenca")
+    async def atualizar_presenca_mobile(dados: PresencaMobile):
+        """Recebe um heartbeat efêmero do telefone companheiro.
+
+        A posição é arredondada para cerca de 100 m e não é persistida nem
+        devolvida ao navegador. O estado é usado apenas para decidir presença.
+        """
+        origem = (dados.origem or "a53").strip()[:40] or "a53"
+        evento = (dados.evento or "heartbeat").strip()[:40] or "heartbeat"
+        presente = dados.presente
+        if dados.latitude is not None and not -90 <= dados.latitude <= 90:
+            raise HTTPException(400, "latitude inválida")
+        if dados.longitude is not None and not -180 <= dados.longitude <= 180:
+            raise HTTPException(400, "longitude inválida")
+        precisao = None if dados.precisao_m is None else max(0.0, min(float(dados.precisao_m), 100000.0))
+        anterior = painel.presenca_mobile.get("presente")
+        painel.presenca_mobile = {
+            "presente": presente,
+            "origem": origem,
+            "evento": evento,
+            "quando": agora_iso(),
+            "precisao_m": round(precisao, 1) if precisao is not None else None,
+        }
+        if anterior != presente:
+            painel.registrar("presença", f"A53: {'presente' if presente else 'ausente' if presente is False else 'indeterminada'}")
+        await painel.publicar()
+        return dict(painel.presenca_mobile)
 
     @app.get("/api/ferramentas")
     async def listar_ferramentas():

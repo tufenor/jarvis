@@ -54,6 +54,24 @@ class ServidorTests(unittest.TestCase):
             self.assertIn("J.A.R.V.I.S.", r.text)
             self.assertEqual(c.get("/interface/nucleo.js").status_code, 200)
 
+    def test_painel_mobile_e_manifesto_sao_instalaveis(self):
+        with self.cliente() as c:
+            r = c.get("/mobile")
+            self.assertEqual(r.status_code, 200)
+            self.assertIn("Controle o Jarvis do A53", r.text)
+            self.assertEqual(c.get("/mobile-manifest.webmanifest").status_code, 200)
+            self.assertEqual(c.get("/mobile-sw.js").status_code, 200)
+
+    def test_presenca_mobile_arredonda_e_nao_expoe_coordenadas(self):
+        with self.cliente() as c:
+            r = c.post("/api/presenca", json={
+                "presente": True, "origem": "a53", "evento": "movimento",
+                "latitude": -23.550512, "longitude": -46.633308, "precisao_m": 12.34,
+            })
+            self.assertEqual(r.status_code, 200)
+            self.assertNotIn("latitude", r.json())
+            self.assertEqual(c.get("/api/presenca").json()["presente"], True)
+
     def test_status_facial_fica_local_e_disponivel(self):
         with self.cliente() as c:
             r = c.get("/api/bloqueio/rosto/status")

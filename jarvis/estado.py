@@ -48,6 +48,15 @@ class Painel:
         self.recursos = {"luz": True, "voz": False, "microfone": False}
         self.vozes = []
         self.skills = []
+        # Presença do telefone companheiro (por omissão, desconhecida).
+        # Fica apenas em memória; coordenadas nunca entram no retrato.
+        self.presenca_mobile = {
+            "presente": None,
+            "origem": "desconhecida",
+            "evento": "nenhum",
+            "quando": None,
+            "precisao_m": None,
+        }
 
     # ---- mudanças -------------------------------------------------------
 
@@ -104,6 +113,7 @@ class Painel:
             "recursos": dict(self.recursos),
             "vozes": list(self.vozes),
             "skills": list(self.skills),
+            "presenca_mobile": dict(self.presenca_mobile),
             "alertas": self.alertas(),
             "atividade": list(self.atividade),
         }
