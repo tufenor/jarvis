@@ -196,6 +196,24 @@ class ModeloAlexaTests(unittest.TestCase):
         resposta = self.modulo.tratar(evento, self.config(), lambda *_: self.fail("não deve chamar"))
         self.assertTrue(resposta["response"]["shouldEndSession"])
 
+    def test_lancamento_abrir_jarvis_dispara_ponte(self):
+        evento = self.evento("ConectarIntent")
+        evento["request"] = {
+            "type": "LaunchRequest",
+            "requestId": "pedido-launch",
+            "timestamp": evento["request"]["timestamp"],
+        }
+        chamadas = []
+        resposta = self.modulo.tratar(
+            evento, self.config(),
+            lambda _config, pedido_id, acao, texto: (
+                chamadas.append((pedido_id, acao, texto))
+                or {"estado": "pronto", "texto": "Jarvis conectado."}
+            ),
+        )
+        self.assertEqual(chamadas[0][1:], ("abrir", ""))
+        self.assertIn("Jarvis conectado", resposta["response"]["outputSpeech"]["text"])
+
 
 class MicrofoneTests(unittest.TestCase):
     def test_troca_manual_nao_adiciona_dispositivo_sem_vad(self):
