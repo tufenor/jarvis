@@ -2,6 +2,7 @@
 import argparse
 import getpass
 import json
+import os
 import re
 import secrets
 import shutil
@@ -32,8 +33,12 @@ def pedir(rotulo, segredo=False):
 
 def preparar():
     print("Preparação local da ponte Alexa. Nenhuma senha será exibida.")
-    skill_id = pedir("ID da skill Alexa (amzn1.ask.skill...)")
-    usuario = pedir("ID de usuário Alexa autorizado (amzn1.ask.account...)")
+    # IDs podem ser passados apenas para esta execução pelo configurador local;
+    # assim não precisam ser digitados novamente nem aparecer no chat.
+    skill_id = os.environ.get("JARVIS_ALEXA_SKILL_ID", "").strip() or pedir(
+        "ID da skill Alexa (amzn1.ask.skill...)")
+    usuario = os.environ.get("JARVIS_ALEXA_USER_ID", "").strip() or pedir(
+        "ID de usuário Alexa autorizado (amzn1.ask.account...)")
     host = pedir("Host TLS do broker MQTT").lower()
     if (not re.fullmatch(r"[a-z0-9.-]{4,253}", host) or host in PUBLICOS):
         raise SystemExit("Use um broker privado com TLS; brokers públicos não são aceitos.")
