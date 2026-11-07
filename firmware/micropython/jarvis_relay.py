@@ -18,8 +18,8 @@ except ImportError:
 from wake_on_lan import build_magic_packet
 
 # Troque se trocar de dominio ou de token.
-URL_PENDENTE = "https://frequencygym.tech/jarvis/pendente.php"
-URL_STATUS = "https://frequencygym.tech/jarvis/status.php"
+URL_PENDENTE = "https://frequencygym.tech/jarvis/pendente"
+URL_STATUS = "https://frequencygym.tech/jarvis/status"
 TOKEN = "p0kCRE3hf8oJ4qOexNt7s2IFYAVylBgc"
 
 CHECAR_A_CADA_MS = 5000

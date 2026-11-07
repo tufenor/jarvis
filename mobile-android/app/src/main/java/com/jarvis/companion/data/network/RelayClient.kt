@@ -50,8 +50,8 @@ class RelayClient(private val client: OkHttpClient) {
     }
 
     companion object {
-        private const val URL_WAKE = "https://frequencygym.tech/jarvis/wake.php"
-        private const val URL_STATUS = "https://frequencygym.tech/jarvis/status.php"
+        private const val URL_WAKE = "https://frequencygym.tech/jarvis/wake"
+        private const val URL_STATUS = "https://frequencygym.tech/jarvis/status"
         // Deixe exatamente igual ao token nos PHPs e no jarvis_relay.py.
         private const val TOKEN = "p0kCRE3hf8oJ4qOexNt7s2IFYAVylBgc"
     }

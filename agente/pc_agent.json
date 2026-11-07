@@ -2,6 +2,6 @@
   "token_sha256": "3538a1ae91232ee2e62bf43d3e39b01e15d397c8f2938c668576261227627829",
   "allowed_networks": ["192.168.0.0/24", "100.64.0.0/10"],
   "port": 8765,
-  "relay_url": "https://frequencygym.tech/jarvis/status.php",
+  "relay_url": "https://frequencygym.tech/jarvis/status",
   "relay_token": "p0kCRE3hf8oJ4qOexNt7s2IFYAVylBgc"
 }
