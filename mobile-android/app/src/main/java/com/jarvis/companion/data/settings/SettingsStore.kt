@@ -65,7 +65,7 @@ class SettingsStore internal constructor(private val prefs: SharedPreferences) {
         fun forTesting(prefs: SharedPreferences): SettingsStore = SettingsStore(prefs)
 
         internal fun normalize(url: String): String {
-            val trimmed = url.trim().removeSuffix("/")
+            val trimmed = url.trim().trimEnd('/')
             if (trimmed.isEmpty()) return ""
             return if (trimmed.startsWith("http://") || trimmed.startsWith("https://")) trimmed
             else "http://$trimmed"
