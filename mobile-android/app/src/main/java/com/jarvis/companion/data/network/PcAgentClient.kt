@@ -22,34 +22,40 @@ class PcAgentClient(
     private val client: OkHttpClient,
     private val settings: SettingsStore,
 ) {
-    enum class Resultado { JaRodando, Iniciando, SemToken, SemAgente, Erro }
+    enum class Resultado { JaRodando, Iniciando, Parado, Suspendendo, Desligando,
+                           SemToken, SemAgente, Erro }
 
-    /**
-     * @param host host:porta do pc_agent; por padrao o mesmo host do JARVIS
-     *             mas na porta 8765.
-     */
-    suspend fun iniciarJarvis(host: String? = null): Resultado = withContext(Dispatchers.IO) {
-        val token = settings.readAgentToken().trim()
-        if (token.isEmpty()) return@withContext Resultado.SemToken
+    suspend fun iniciarJarvis() = chamar("/start_jarvis", "START")
+    suspend fun pararJarvis() = chamar("/stop_jarvis", "STOP")
+    suspend fun suspenderPc() = chamar("/sleep", "SLEEP")
+    suspend fun desligarPc() = chamar("/shutdown", "SHUTDOWN")
+    suspend fun cancelarDesligamento() = chamar("/cancel", "CANCEL")
 
-        val alvo = host ?: hostDoAgente() ?: return@withContext Resultado.SemAgente
-        val url = "$alvo/start_jarvis"
-        val pedido = Request.Builder()
-            .url(url)
-            .post("confirm=START".toRequestBody(FORM))
-            .header("Authorization", "Bearer $token")
-            .build()
-        runCatching {
-            client.newCall(pedido).execute().use { r ->
-                when (r.code) {
-                    200 -> Resultado.JaRodando
-                    202 -> Resultado.Iniciando
-                    401, 403 -> Resultado.SemToken
-                    else -> Resultado.Erro
+    private suspend fun chamar(rota: String, confirm: String): Resultado =
+        withContext(Dispatchers.IO) {
+            val token = settings.readAgentToken().trim()
+            if (token.isEmpty()) return@withContext Resultado.SemToken
+            val alvo = hostDoAgente() ?: return@withContext Resultado.SemAgente
+            val pedido = Request.Builder()
+                .url("$alvo$rota")
+                .post("confirm=$confirm".toRequestBody(FORM))
+                .header("Authorization", "Bearer $token")
+                .build()
+            runCatching {
+                client.newCall(pedido).execute().use { r ->
+                    when {
+                        r.code == 200 && rota == "/start_jarvis" -> Resultado.JaRodando
+                        r.code == 200 && rota == "/stop_jarvis" -> Resultado.Parado
+                        r.code == 202 && rota == "/start_jarvis" -> Resultado.Iniciando
+                        r.code == 202 && rota == "/stop_jarvis" -> Resultado.Parado
+                        r.code == 202 && rota == "/sleep" -> Resultado.Suspendendo
+                        r.code == 202 && rota == "/shutdown" -> Resultado.Desligando
+                        r.code in listOf(401, 403) -> Resultado.SemToken
+                        else -> Resultado.Erro
+                    }
                 }
-            }
-        }.getOrDefault(Resultado.SemAgente)
-    }
+            }.getOrDefault(Resultado.SemAgente)
+        }
 
     /** Deriva "http://IP:8765" a partir do baseUrl atual do JARVIS. */
     private fun hostDoAgente(): String? {

@@ -6,6 +6,8 @@ import com.jarvis.companion.core.di.Services
 import com.jarvis.companion.data.network.ConexaoCanal
 import com.jarvis.companion.data.network.Retrato
 import com.jarvis.companion.data.presence.PresenceReporter
+import com.jarvis.companion.data.network.PcAgentClient
+import com.jarvis.companion.data.network.WakeOnLan
 import com.jarvis.companion.data.voz.Hotword
 import com.jarvis.companion.data.voz.VozMovel
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -125,6 +127,45 @@ class MainViewModel(private val services: Services) : ViewModel() {
     }
 
     fun limparAviso() { _aviso.value = null }
+    fun setAviso(t: String) { _aviso.value = t }
+
+    // ---- acoes no PC via pc_agent / WoL -------------------------------
+
+    suspend fun iniciarJarvisPC(): Boolean {
+        val r = services.pcAgent.iniciarJarvis()
+        return r == PcAgentClient.Resultado.JaRodando || r == PcAgentClient.Resultado.Iniciando
+    }
+
+    suspend fun pararJarvisPC() {
+        _aviso.value = when (services.pcAgent.pararJarvis()) {
+            PcAgentClient.Resultado.Parado -> "JARVIS parado."
+            PcAgentClient.Resultado.SemToken -> "Token do agente nao configurado."
+            PcAgentClient.Resultado.SemAgente -> "pc_agent nao responde."
+            else -> "Falhou ao parar."
+        }
+    }
+
+    suspend fun acordarPc() {
+        _aviso.value = if (WakeOnLan.acordar()) "Pacote WoL enviado." else "Falhou ao enviar WoL."
+    }
+
+    suspend fun suspenderPc() {
+        _aviso.value = when (services.pcAgent.suspenderPc()) {
+            PcAgentClient.Resultado.Suspendendo -> "PC suspendendo…"
+            PcAgentClient.Resultado.SemToken -> "Token do agente nao configurado."
+            PcAgentClient.Resultado.SemAgente -> "pc_agent nao responde."
+            else -> "Falhou ao suspender."
+        }
+    }
+
+    suspend fun desligarPc() {
+        _aviso.value = when (services.pcAgent.desligarPc()) {
+            PcAgentClient.Resultado.Desligando -> "Desligamento agendado (30 s)."
+            PcAgentClient.Resultado.SemToken -> "Token do agente nao configurado."
+            PcAgentClient.Resultado.SemAgente -> "pc_agent nao responde."
+            else -> "Falhou ao desligar."
+        }
+    }
 }
 
 data class MainVisao(

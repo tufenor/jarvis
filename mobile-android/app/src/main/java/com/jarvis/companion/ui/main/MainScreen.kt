@@ -5,11 +5,8 @@ import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.Mic
-import androidx.compose.material.icons.filled.MicOff
 import androidx.compose.material.icons.outlined.Settings
 import androidx.compose.material.icons.outlined.Troubleshoot
 import androidx.compose.material3.*
@@ -28,10 +25,9 @@ import com.jarvis.companion.R
 import com.jarvis.companion.core.di.Services
 import com.jarvis.companion.data.network.ConexaoCanal
 import com.jarvis.companion.data.voz.VozMovel
-import com.jarvis.companion.ui.common.CoreMark
-import com.jarvis.companion.ui.common.StatusCard
-import com.jarvis.companion.ui.common.StatusChip
+import com.jarvis.companion.ui.common.*
 import com.jarvis.companion.ui.theme.*
+import kotlinx.coroutines.launch
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -52,33 +48,35 @@ fun MainScreen(
     val vozParcial by vm.vozParcial.collectAsState()
     val modoContinuo by vm.modoContinuo.collectAsState()
     val ctx = LocalContext.current
-    val permissao = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) {
-        vm.verificarPresenca()
-    }
+    val escopo = rememberCoroutineScope()
+
     val micPerm = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { ok ->
         if (ok) vm.falarUmaVez()
     }
-    val micPermContinuo = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { ok ->
-        if (ok) vm.alternarModoContinuo()
-    }
 
     var comando by remember { mutableStateOf("") }
-
-    aviso?.let { texto ->
-        LaunchedEffect(texto) { /* o SnackbarHost cuida do tempo */ }
-    }
+    var pedindoConfirmacao by remember { mutableStateOf<ConfirmarAcao?>(null) }
 
     Scaffold(
         topBar = {
             TopAppBar(
-                title = { Text("J.A.R.V.I.S.", style = MaterialTheme.typography.titleLarge) },
+                title = {
+                    Column {
+                        Text("J.A.R.V.I.S.",
+                            style = MaterialTheme.typography.titleLarge, color = Texto)
+                        Text(visao.retrato?.agente?.estado?.uppercase()?.let { "$it · ${visao.nomeAparelho}" }
+                             ?: visao.nomeAparelho,
+                             style = MaterialTheme.typography.labelSmall, color = TextoSuave)
+                    }
+                },
                 actions = {
                     ConexaoChip(visao.conexao)
+                    Spacer(Modifier.width(4.dp))
                     IconButton(onClick = abrirDiagnostico) {
-                        Icon(Icons.Outlined.Troubleshoot, contentDescription = "Diagnóstico")
+                        Icon(Icons.Outlined.Troubleshoot, contentDescription = "Diagnóstico", tint = TextoSuave)
                     }
                     IconButton(onClick = abrirSettings) {
-                        Icon(Icons.Outlined.Settings, contentDescription = "Configurações")
+                        Icon(Icons.Outlined.Settings, contentDescription = "Configurações", tint = TextoSuave)
                     }
                 },
                 colors = TopAppBarDefaults.topAppBarColors(containerColor = Fundo),
@@ -97,38 +95,73 @@ fun MainScreen(
         Column(
             modifier = Modifier
                 .padding(padding)
-                .padding(horizontal = 16.dp)
+                .padding(horizontal = 14.dp)
                 .verticalScroll(rememberScrollState())
                 .semantics { contentDescription = "Painel do JARVIS" },
             verticalArrangement = Arrangement.spacedBy(12.dp),
         ) {
-            HeroCard(visao)
-            GradeStatus(visao)
-            CartaoVoz(
+            BlocoVoz(
                 estado = vozEstado,
                 parcial = vozParcial,
                 modoContinuo = modoContinuo,
-                aoFalar = { micPerm.launch(Manifest.permission.RECORD_AUDIO) },
-                aoAlternarContinuo = { micPermContinuo.launch(Manifest.permission.RECORD_AUDIO) },
+                aoTocar = { micPerm.launch(Manifest.permission.RECORD_AUDIO) },
+                aoAlternar = { vm.alternarModoContinuo() },
             )
-            CartaoComando(
+            GradeStatus(visao)
+            BlocoAcoes(
+                ativo = visao.conexao is ConexaoCanal.Online,
+                onIniciarJarvis = { escopo.launch {
+                    when (vm.iniciarJarvisPC()) {
+                        true -> vm.setAviso("JARVIS pedido ao PC.")
+                        false -> vm.setAviso("PC não respondeu.")
+                    }
+                }},
+                onPararJarvis  = { pedindoConfirmacao = ConfirmarAcao.PararJarvis },
+                onLigarPc      = { escopo.launch { vm.acordarPc() } },
+                onSuspenderPc  = { pedindoConfirmacao = ConfirmarAcao.SuspenderPc },
+                onDesligarPc   = { pedindoConfirmacao = ConfirmarAcao.DesligarPc },
+            )
+            BlocoComando(
                 texto = comando,
                 onTexto = { comando = it },
                 enviar = { if (comando.isNotBlank()) { vm.enviar(comando); comando = "" } },
-                ouvirPc = vm::ouvirNoPc,
                 cancelar = vm::cancelar,
             )
-            CartaoPresenca(
-                nomeAparelho = visao.nomeAparelho,
-                verificar = {
-                    permissao.launch(Manifest.permission.ACCESS_COARSE_LOCATION)
-                },
-            )
-            CartaoResposta(visao)
-            TextButton(onClick = sair) { Text("Sair da sessão") }
+            BlocoResposta(visao)
+            TextButton(onClick = sair) { Text("Sair da sessão", color = TextoSuave) }
             Spacer(Modifier.height(24.dp))
         }
     }
+
+    pedindoConfirmacao?.let { acao ->
+        AlertDialog(
+            onDismissRequest = { pedindoConfirmacao = null },
+            containerColor = SuperficieAlta,
+            title = { Text(acao.titulo, color = Texto) },
+            text = { Text(acao.detalhe, color = TextoSuave) },
+            confirmButton = {
+                TextButton(onClick = {
+                    pedindoConfirmacao = null
+                    escopo.launch {
+                        when (acao) {
+                            ConfirmarAcao.PararJarvis -> vm.pararJarvisPC()
+                            ConfirmarAcao.SuspenderPc -> vm.suspenderPc()
+                            ConfirmarAcao.DesligarPc  -> vm.desligarPc()
+                        }
+                    }
+                }) { Text("CONFIRMAR", color = PerigoVermelho) }
+            },
+            dismissButton = {
+                TextButton(onClick = { pedindoConfirmacao = null }) { Text("CANCELAR", color = TextoSuave) }
+            },
+        )
+    }
+}
+
+private enum class ConfirmarAcao(val titulo: String, val detalhe: String) {
+    PararJarvis("Parar o JARVIS?", "Encerra o processo no PC. O painel web e esta conversa caem até você reiniciar."),
+    SuspenderPc("Suspender o PC?", "Coloca o PC em espera (S3). Wake-on-LAN só acorda se estiver pronto."),
+    DesligarPc("Desligar o PC?", "Agendado para 30 segundos. Você pode cancelar nesse tempo pelo painel do PC."),
 }
 
 @Composable
@@ -145,24 +178,42 @@ private fun ConexaoChip(canal: ConexaoCanal) {
 }
 
 @Composable
-private fun HeroCard(v: MainVisao) {
-    ElevatedCard(
-        modifier = Modifier.fillMaxWidth(),
-        shape = RoundedCornerShape(20.dp),
-        colors = CardDefaults.elevatedCardColors(containerColor = SuperficieAlta),
-    ) {
-        Row(
-            modifier = Modifier.padding(16.dp),
-            verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(16.dp),
-        ) {
-            CoreMark()
-            Column {
-                Text("SESSÃO REMOTA", style = MaterialTheme.typography.labelLarge, color = NucleoAzul)
-                Text("Controle o JARVIS do ${v.nomeAparelho}",
-                     style = MaterialTheme.typography.titleLarge, color = Texto)
-                Text(v.retrato?.agente?.detalhe?.ifBlank { "aguardando comando" } ?: "conectando…",
-                     style = MaterialTheme.typography.bodyMedium, color = TextoSuave)
+private fun BlocoVoz(
+    estado: VozMovel.Estado, parcial: String, modoContinuo: Boolean,
+    aoTocar: () -> Unit, aoAlternar: () -> Unit,
+) {
+    val rotulo = when (estado) {
+        VozMovel.Estado.Ouvindo -> "ESCUTANDO"
+        VozMovel.Estado.Processando -> "PROCESSANDO"
+        VozMovel.Estado.Falando -> "RESPONDENDO"
+        VozMovel.Estado.SemSuporte -> "SEM SERVIÇO DE VOZ"
+        VozMovel.Estado.SemPermissao -> "SEM PERMISSÃO"
+        VozMovel.Estado.Repouso -> if (modoContinuo) "AGUARDANDO 'JARVIS'" else "TOQUE PARA FALAR"
+    }
+    HudPanel {
+        Row(verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(16.dp)) {
+            MicButton(
+                ativo = estado == VozMovel.Estado.Ouvindo || estado == VozMovel.Estado.Processando
+                        || estado == VozMovel.Estado.Falando,
+                modoContinuo = modoContinuo,
+                aoTocar = aoTocar,
+            )
+            Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                Text(rotulo, style = MaterialTheme.typography.labelLarge, color = NucleoAzul)
+                if (parcial.isNotBlank()) {
+                    Text("\"$parcial\"", style = MaterialTheme.typography.bodyMedium, color = Texto, maxLines = 3)
+                } else {
+                    Text("Toque o círculo para falar. Toque de novo em MODO CONTÍNUO para ficar ouvindo \"Jarvis\".",
+                         style = MaterialTheme.typography.bodySmall, color = TextoSuave)
+                }
+                Spacer(Modifier.height(2.dp))
+                NeonLine(cor = NucleoAzul.copy(alpha = 0.4f))
+                TextButton(onClick = aoAlternar, contentPadding = PaddingValues(0.dp)) {
+                    Text(if (modoContinuo) "DESLIGAR MODO CONTÍNUO" else "ATIVAR MODO CONTÍNUO",
+                         color = if (modoContinuo) NucleoMagenta else NucleoAzul,
+                         style = MaterialTheme.typography.labelLarge)
+                }
             }
         }
     }
@@ -172,136 +223,98 @@ private fun HeroCard(v: MainVisao) {
 private fun GradeStatus(v: MainVisao) {
     val placa = v.retrato?.placa
     val agente = v.retrato?.agente
-    val presenca = v.retrato?.presencasMoveis?.get(v.nomeAparelho) ?: v.retrato?.presencaMobile
-    Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+    HudPanel(corBorda = NucleoAzul.copy(alpha = 0.25f)) {
+        Text("SISTEMA", style = MaterialTheme.typography.labelLarge, color = NucleoAzul)
+        Spacer(Modifier.height(10.dp))
         Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            Box(Modifier.weight(1f)) { StatusCard(stringResource(R.string.pc_label),
-                agente?.estado?.uppercase() ?: "—") }
-            Box(Modifier.weight(1f)) { StatusCard(stringResource(R.string.board_label),
-                if (placa?.online == true) "ONLINE" else "OFFLINE",
-                destaque = if (placa?.online == true) SucessoVerde else PerigoVermelho) }
+            Box(Modifier.weight(1f)) {
+                StatusCard("PC", agente?.estado?.uppercase() ?: "—",
+                    destaque = if (agente != null) NucleoAzul else TextoAtenuado)
+            }
+            Box(Modifier.weight(1f)) {
+                StatusCard("PLACA", if (placa?.online == true) "ONLINE" else "OFFLINE",
+                    destaque = if (placa?.online == true) SucessoVerde else PerigoVermelho)
+            }
         }
+        Spacer(Modifier.height(8.dp))
         Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            Box(Modifier.weight(1f)) { StatusCard(stringResource(R.string.motion_label),
-                if (placa?.movimento == true) "DETECTADO" else "NENHUM") }
-            Box(Modifier.weight(1f)) { StatusCard(v.nomeAparelho.uppercase(),
-                when (presenca?.presente) {
-                    true -> "PRESENTE"; false -> "AUSENTE"; null -> "—"
-                }, destaque = if (presenca?.presente == true) SucessoVerde else NucleoAmbar) }
-        }
-        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            Box(Modifier.weight(1f)) { StatusCard(stringResource(R.string.temperature_label),
-                placa?.temperatura?.let { "${it.toInt()} °C" } ?: "—") }
-            Box(Modifier.weight(1f)) { StatusCard(stringResource(R.string.humidity_label),
-                placa?.umidade?.let { "${it.toInt()}%" } ?: "—") }
+            Box(Modifier.weight(1f)) {
+                StatusCard("TEMP", placa?.temperatura?.let { "${it.toInt()} °C" } ?: "—",
+                    destaque = NucleoAmbar)
+            }
+            Box(Modifier.weight(1f)) {
+                StatusCard("UMIDADE", placa?.umidade?.let { "${it.toInt()}%" } ?: "—",
+                    destaque = NucleoMagenta)
+            }
         }
     }
 }
 
 @Composable
-private fun CartaoComando(
-    texto: String, onTexto: (String) -> Unit,
-    enviar: () -> Unit, ouvirPc: () -> Unit, cancelar: () -> Unit,
+private fun BlocoAcoes(
+    ativo: Boolean,
+    onIniciarJarvis: () -> Unit, onPararJarvis: () -> Unit,
+    onLigarPc: () -> Unit, onSuspenderPc: () -> Unit, onDesligarPc: () -> Unit,
 ) {
-    ElevatedCard(colors = CardDefaults.elevatedCardColors(containerColor = Superficie)) {
-        Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
-            Text(stringResource(R.string.command_title),
-                 style = MaterialTheme.typography.titleMedium, color = Texto)
-            OutlinedTextField(
-                value = texto, onValueChange = onTexto,
-                placeholder = { Text(stringResource(R.string.command_hint)) },
-                modifier = Modifier.fillMaxWidth(), minLines = 2, maxLines = 4,
-            )
-            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                Button(onClick = enviar, modifier = Modifier.weight(1f)) {
-                    Text(stringResource(R.string.command_send))
-                }
-                OutlinedButton(onClick = ouvirPc, modifier = Modifier.weight(1f)) {
-                    Text(stringResource(R.string.command_listen))
-                }
+    HudPanel(corBorda = NucleoMagenta.copy(alpha = 0.3f)) {
+        Text("AÇÕES RÁPIDAS", style = MaterialTheme.typography.labelLarge, color = NucleoMagenta)
+        Spacer(Modifier.height(10.dp))
+        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            FilledTonalButton(onClick = onIniciarJarvis, modifier = Modifier.weight(1f)) {
+                Text("INICIAR JARVIS", style = MaterialTheme.typography.labelMedium)
             }
-            TextButton(onClick = cancelar) { Text(stringResource(R.string.command_cancel)) }
-            Text("Ações perigosas ainda exigem confirmação falada no PC.",
-                 style = MaterialTheme.typography.bodyMedium, color = TextoAtenuado)
+            OutlinedButton(onClick = onPararJarvis, modifier = Modifier.weight(1f), enabled = ativo) {
+                Text("PARAR JARVIS", style = MaterialTheme.typography.labelMedium)
+            }
+        }
+        Spacer(Modifier.height(8.dp))
+        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            FilledTonalButton(onClick = onLigarPc, modifier = Modifier.weight(1f)) {
+                Text("LIGAR PC", style = MaterialTheme.typography.labelMedium)
+            }
+            OutlinedButton(onClick = onSuspenderPc, modifier = Modifier.weight(1f)) {
+                Text("SUSPENDER", style = MaterialTheme.typography.labelMedium)
+            }
+        }
+        Spacer(Modifier.height(8.dp))
+        OutlinedButton(onClick = onDesligarPc, modifier = Modifier.fillMaxWidth(),
+            colors = ButtonDefaults.outlinedButtonColors(contentColor = PerigoVermelho)) {
+            Text("DESLIGAR PC", style = MaterialTheme.typography.labelMedium)
         }
     }
 }
 
 @Composable
-private fun CartaoPresenca(nomeAparelho: String, verificar: () -> Unit) {
-    ElevatedCard(colors = CardDefaults.elevatedCardColors(containerColor = Superficie)) {
-        Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-            Text(stringResource(R.string.presence_title),
-                 style = MaterialTheme.typography.titleMedium, color = Texto)
-            Text(stringResource(R.string.presence_explain),
-                 style = MaterialTheme.typography.bodyMedium, color = TextoSuave)
-            Button(onClick = verificar, modifier = Modifier.fillMaxWidth()) {
-                Text(stringResource(R.string.presence_now))
-            }
-            Text("Aparelho: $nomeAparelho", style = MaterialTheme.typography.labelMedium, color = TextoAtenuado)
-        }
-    }
-}
-
-@Composable
-private fun CartaoVoz(
-    estado: VozMovel.Estado,
-    parcial: String,
-    modoContinuo: Boolean,
-    aoFalar: () -> Unit,
-    aoAlternarContinuo: () -> Unit,
+private fun BlocoComando(
+    texto: String, onTexto: (String) -> Unit, enviar: () -> Unit, cancelar: () -> Unit,
 ) {
-    val (titulo, cor) = when (estado) {
-        VozMovel.Estado.Ouvindo -> "OUVINDO..." to NucleoAzul
-        VozMovel.Estado.Processando -> "PENSANDO..." to NucleoAmbar
-        VozMovel.Estado.Falando -> "FALANDO..." to NucleoAzul
-        VozMovel.Estado.SemSuporte -> "SEM SERVICO DE VOZ" to PerigoVermelho
-        VozMovel.Estado.SemPermissao -> "SEM PERMISSAO DE MIC" to PerigoVermelho
-        VozMovel.Estado.Repouso -> if (modoContinuo) "ESPERANDO 'JARVIS'..." to TextoSuave
-                                   else "TOQUE PARA FALAR" to TextoSuave
-    }
-    ElevatedCard(colors = CardDefaults.elevatedCardColors(containerColor = Superficie)) {
-        Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
-            Row(verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-                Text("Voz", style = MaterialTheme.typography.titleMedium, color = Texto)
-                StatusChip(titulo, cor)
-            }
-            if (parcial.isNotBlank()) {
-                Text("\"$parcial\"", style = MaterialTheme.typography.bodyMedium, color = TextoSuave)
-            }
-            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                Button(onClick = aoFalar, modifier = Modifier.weight(1f),
-                       enabled = estado != VozMovel.Estado.Ouvindo) {
-                    Icon(Icons.Filled.Mic, contentDescription = null)
-                    Spacer(Modifier.width(6.dp))
-                    Text("FALAR")
-                }
-                val icone = if (modoContinuo) Icons.Filled.MicOff else Icons.Filled.Mic
-                val rotulo = if (modoContinuo) "DESATIVAR" else "SEMPRE OUVINDO"
-                FilledTonalButton(onClick = aoAlternarContinuo, modifier = Modifier.weight(1f)) {
-                    Icon(icone, contentDescription = null)
-                    Spacer(Modifier.width(6.dp))
-                    Text(rotulo)
-                }
-            }
-            Text("Sempre ouvindo: diga 'Jarvis, ...' para dar um comando. A resposta é falada no celular.",
-                 style = MaterialTheme.typography.bodySmall, color = TextoAtenuado)
+    HudPanel(corBorda = Contorno) {
+        Text("COMANDO POR TEXTO", style = MaterialTheme.typography.labelLarge, color = TextoSuave)
+        Spacer(Modifier.height(8.dp))
+        OutlinedTextField(
+            value = texto, onValueChange = onTexto,
+            placeholder = { Text("Diga ao JARVIS o que fazer", color = TextoAtenuado) },
+            modifier = Modifier.fillMaxWidth(), minLines = 1, maxLines = 3,
+        )
+        Spacer(Modifier.height(8.dp))
+        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            Button(onClick = enviar, modifier = Modifier.weight(1f)) { Text("ENVIAR") }
+            TextButton(onClick = cancelar) { Text("CANCELAR TAREFA", color = TextoSuave) }
         }
     }
 }
 
 @Composable
-private fun CartaoResposta(v: MainVisao) {
+private fun BlocoResposta(v: MainVisao) {
     val resposta = v.retrato?.agente?.ultimaResposta?.ifBlank { null } ?: "—"
-    val fala = v.retrato?.agente?.ultimaFala?.ifBlank { null } ?: "Nenhum comando enviado."
-    ElevatedCard(colors = CardDefaults.elevatedCardColors(containerColor = Superficie)) {
-        Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
-            Text(stringResource(R.string.last_response),
-                 style = MaterialTheme.typography.titleMedium, color = Texto)
-            Text(resposta, style = MaterialTheme.typography.bodyLarge, color = Texto)
-            Text("Última fala: $fala",
-                 style = MaterialTheme.typography.bodyMedium, color = TextoSuave)
-        }
+    val fala = v.retrato?.agente?.ultimaFala?.ifBlank { null } ?: "—"
+    HudPanel(corBorda = NucleoAzul.copy(alpha = 0.3f)) {
+        Text("RESPOSTA", style = MaterialTheme.typography.labelLarge, color = NucleoAzul)
+        Spacer(Modifier.height(6.dp))
+        Text(resposta, style = MaterialTheme.typography.bodyLarge, color = Texto)
+        Spacer(Modifier.height(6.dp))
+        NeonLine()
+        Spacer(Modifier.height(6.dp))
+        Text("Última fala: $fala", style = MaterialTheme.typography.bodySmall, color = TextoAtenuado)
     }
 }

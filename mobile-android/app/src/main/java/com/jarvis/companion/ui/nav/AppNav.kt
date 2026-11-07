@@ -187,8 +187,7 @@ private fun TelaAcordarPc(
                                 status = "PC não respondeu. Veja a BIOS/UEFI e Wake-on-LAN."
                             PcAgentClient.Resultado.SemToken ->
                                 status = "Token do agente não configurado no app."
-                            PcAgentClient.Resultado.Erro ->
-                                status = "O agente recusou o comando."
+                            else -> status = "O agente recusou o comando."
                         }
                     } finally {
                         trabalhando = false

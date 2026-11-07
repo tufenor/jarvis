@@ -58,6 +58,41 @@ def _jarvis_rodando(porta=8080):
         return False
 
 
+def _parar_jarvis():
+    """Mata qualquer processo `-m jarvis` do venv local."""
+    if os.name != "nt":
+        return False, "so suportado no Windows"
+    raiz = Path(__file__).resolve().parents[1]
+    venv = str((raiz / ".venv" / "Scripts").resolve()).lower()
+    try:
+        import ctypes
+    except ImportError:
+        pass
+    try:
+        # Lista processos usando WMI pelo CommandLine; mata quem casar.
+        resultado = subprocess.run(
+            ["wmic", "process", "where",
+             "name='python.exe' or name='pythonw.exe'",
+             "get", "ProcessId,CommandLine", "/format:csv"],
+            capture_output=True, text=True, check=False,
+        )
+        mortos = 0
+        for linha in resultado.stdout.splitlines():
+            if "-m" not in linha or "jarvis" not in linha.lower():
+                continue
+            if venv not in linha.lower():
+                continue
+            pid = linha.strip().split(",")[-1]
+            if pid.isdigit():
+                subprocess.run(["taskkill", "/F", "/PID", pid],
+                               stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL,
+                               check=False)
+                mortos += 1
+        return (mortos > 0, None if mortos > 0 else "nenhum processo")
+    except OSError as exc:
+        return False, str(exc)
+
+
 def _iniciar_jarvis():
     """Inicia `python -m jarvis --servidor` oculto; nao espera o processo."""
     raiz = Path(__file__).resolve().parents[1]
@@ -85,12 +120,39 @@ def _iniciar_jarvis():
         return False, str(exc)
 
 
+def _rede_aceita(rede):
+    return rede.is_private or rede.subnet_of(ipaddress.ip_network("100.64.0.0/10"))
+
+
+def _normalizar_redes(valor):
+    """Aceita string unica, lista, ou o alias antigo `allowed_network`."""
+    if isinstance(valor, (list, tuple)):
+        itens = [str(v) for v in valor]
+    else:
+        itens = [str(valor)]
+    redes = []
+    for item in itens:
+        rede = ipaddress.ip_network(item, strict=False)
+        if rede.version != 4 or not _rede_aceita(rede) or rede.prefixlen < 10:
+            raise ValueError(
+                "allowed_networks exige IPv4 privado ou Tailscale (100.64/10) /10 ou menor"
+            )
+        redes.append(rede)
+    if not redes:
+        raise ValueError("allowed_networks vazio")
+    return redes
+
+
 def process_action(action, authorization, expected_digest, allowed_network,
                    client_ip, confirmation, pending, run_command=_run_command,
                    suspend=_suspend, jarvis_rodando=_jarvis_rodando,
-                   iniciar_jarvis=_iniciar_jarvis):
-    """Validate a fixed power action and return (HTTP status, JSON, pending)."""
-    if action not in ("shutdown", "cancel", "sleep", "start_jarvis"):
+                   iniciar_jarvis=_iniciar_jarvis, parar_jarvis=_parar_jarvis):
+    """Validate a fixed power action and return (HTTP status, JSON, pending).
+
+    `allowed_network` aceita string (CIDR), lista de CIDRs ou uma rede ja
+    construida. Tailscale (100.64.0.0/10) e tratada como privada aqui.
+    """
+    if action not in ("shutdown", "cancel", "sleep", "start_jarvis", "stop_jarvis"):
         return 404, {"error": "Rota inexistente"}, pending
     if not isinstance(expected_digest, str) or not re.fullmatch(r"[0-9a-f]{64}", expected_digest):
         return 503, {"error": "Agente nao configurado"}, pending
@@ -101,12 +163,17 @@ def process_action(action, authorization, expected_digest, allowed_network,
     if not hmac.compare_digest(supplied_digest, expected_digest):
         return 401, {"error": "Token invalido"}, pending
     try:
-        network = ipaddress.ip_network(allowed_network, strict=False)
+        if isinstance(allowed_network, (list, tuple)):
+            redes = [ipaddress.ip_network(str(r), strict=False) for r in allowed_network]
+        elif hasattr(allowed_network, "network_address"):
+            redes = [allowed_network]
+        else:
+            redes = [ipaddress.ip_network(str(allowed_network), strict=False)]
         address = ipaddress.ip_address(client_ip)
     except (TypeError, ValueError):
         return 503, {"error": "Rede permitida invalida"}, pending
-    if address.version != 4 or address not in network or not network.is_private:
-        return 403, {"error": "Origem fora da rede local permitida"}, pending
+    if address.version != 4 or not any(address in r and _rede_aceita(r) for r in redes):
+        return 403, {"error": "Origem fora da rede permitida"}, pending
 
     if action == "shutdown":
         if confirmation != "SHUTDOWN":
@@ -132,6 +199,14 @@ def process_action(action, authorization, expected_digest, allowed_network,
         if not ok:
             return 503, {"error": f"Falhou ao iniciar: {motivo}"}, pending
         return 202, {"status": "starting"}, pending
+
+    if action == "stop_jarvis":
+        if confirmation != "STOP":
+            return 400, {"error": "Confirmacao necessaria"}, pending
+        ok, motivo = parar_jarvis()
+        if not ok:
+            return 200, {"status": "already_stopped", "detail": motivo}, pending
+        return 202, {"status": "stopping"}, pending
 
     if action == "sleep":
         if confirmation != "SLEEP":
@@ -160,16 +235,19 @@ def process_action(action, authorization, expected_digest, allowed_network,
 def load_config(path):
     with open(path, "r", encoding="utf-8") as source:
         config = json.load(source)
-    network = ipaddress.ip_network(config.get("allowed_network", ""), strict=False)
+    # Aceita tanto allowed_networks (lista) quanto allowed_network (string, legado).
+    bruto = config.get("allowed_networks")
+    if bruto is None:
+        bruto = config.get("allowed_network", "")
+    redes = _normalizar_redes(bruto)
     digest = config.get("token_sha256", "")
-    if network.version != 4 or not network.is_private or network.prefixlen < 16:
-        raise ValueError("allowed_network deve ser uma rede IPv4 privada /16 ou menor")
     if not re.fullmatch(r"[0-9a-f]{64}", digest):
         raise ValueError("token_sha256 invalido")
     port = config.get("port", DEFAULT_PORT)
     if not isinstance(port, int) or not 1024 <= port <= 65535:
         raise ValueError("porta invalida")
-    return {"allowed_network": str(network), "token_sha256": digest, "port": port}
+    return {"allowed_networks": [str(r) for r in redes],
+            "token_sha256": digest, "port": port}
 
 
 def configure(path):
@@ -216,18 +294,25 @@ class AgentHandler(BaseHTTPRequestHandler):
         self.end_headers()
         self.wfile.write(body)
 
+    def _redes(self):
+        bruto = (self.server.config.get("allowed_networks")
+                 or self.server.config.get("allowed_network", ""))
+        if isinstance(bruto, (list, tuple)):
+            return [ipaddress.ip_network(str(r)) for r in bruto]
+        return [ipaddress.ip_network(str(bruto))]
+
     def do_GET(self):
         if self.path != "/health":
             self._reply(404, {"error": "Rota inexistente"})
             return
         try:
             address = ipaddress.ip_address(self.client_address[0])
-            network = ipaddress.ip_network(self.server.config["allowed_network"])
+            redes = self._redes()
         except ValueError:
             self._reply(403, {"error": "Origem nao permitida"})
             return
-        if address not in network:
-            self._reply(403, {"error": "Origem fora da rede local permitida"})
+        if not any(address in r for r in redes):
+            self._reply(403, {"error": "Origem fora da rede permitida"})
             return
         self._reply(200, {"name": "JARVIS PC agent", "status": "ready",
                           "shutdown_pending": self.server.pending})
@@ -236,7 +321,8 @@ class AgentHandler(BaseHTTPRequestHandler):
         actions = {"/shutdown": ("shutdown", "SHUTDOWN"),
                    "/cancel": ("cancel", "CANCEL"),
                    "/sleep": ("sleep", "SLEEP"),
-                   "/start_jarvis": ("start_jarvis", "START")}
+                   "/start_jarvis": ("start_jarvis", "START"),
+                   "/stop_jarvis": ("stop_jarvis", "STOP")}
         if self.path not in actions:
             self._reply(404, {"error": "Rota inexistente"})
             return
@@ -255,7 +341,8 @@ class AgentHandler(BaseHTTPRequestHandler):
                 action=action,
                 authorization=self.headers.get("Authorization", ""),
                 expected_digest=self.server.config["token_sha256"],
-                allowed_network=self.server.config["allowed_network"],
+                allowed_network=(self.server.config.get("allowed_networks")
+                                 or self.server.config.get("allowed_network")),
                 client_ip=self.client_address[0],
                 confirmation=body[8:] if body.startswith("confirm=") else "",
                 pending=self.server.pending,
@@ -272,8 +359,9 @@ def serve(config):
     server.pending = False
     server.action_lock = threading.Lock()
     server.run_command = _run_command
-    print("Agente JARVIS disponível apenas para a rede configurada:",
-          config["allowed_network"], "porta", config["port"])
+    redes = (config.get("allowed_networks") or [config.get("allowed_network", "")])
+    print("Agente JARVIS disponível apenas para as redes configuradas:",
+          ", ".join(map(str, redes)), "porta", config["port"])
     print("Health check: http://<IP-do-PC>:%d/health" % config["port"])
     try:
         server.serve_forever()
