@@ -23,12 +23,14 @@ BLOCO = 512                      # 32 ms: o tamanho que o Silero VAD espera
 PRE_ROLL_S = 0.4                 # guarda o começo da palavra, que o VAD perde
 # A câmera Intelbras entrega a fala com pausas mais longas. Um fim de fala
 # curto cortava frases no meio e fazia o Whisper inventar repetições para
-# completar o trecho.
-SILENCIO_FIM_S = 0.95
+# completar o trecho. Em uso real o usuário pensa entre frases: 1,8 s dá
+# espaço pra ele respirar sem o microfone "perder a vez".
+SILENCIO_FIM_S = 1.8
 # O microfone some quando o Windows suspende, quando trocam de fone ou quando o
 # driver cai. Sem religar sozinho, o JARVIS fica surdo até alguém reiniciar.
 ESPERA_RECONEXAO_S = [1, 2, 5, 10, 20, 30]
-FALA_MAX_S = 15
+# Permite frases longas sem cortar. Modo auscultação sobe isso pra muitos minutos.
+FALA_MAX_S = 60
 LIMIAR_INICIO = 0.35       # antes 0.50; webcam entrega sinal fraco
 LIMIAR_SILENCIO = 0.20     # antes 0.30; mesma razão
 PRE_GANHO = 30.0           # mic de webcam é muito baixo; amplifico antes do VAD
@@ -270,6 +272,11 @@ class Ouvinte:
         self.silencio_fim_s = float(silencio_fim_s)
         self.limiar_inicio = float(limiar_inicio)
         self.limiar_silencio = float(limiar_silencio)
+        self.fala_max_s = float(FALA_MAX_S)
+        # Guarda os valores "normais" para voltar depois do modo auscultação.
+        self._silencio_fim_s_normal = self.silencio_fim_s
+        self._fala_max_s_normal = self.fala_max_s
+        self.modo_auscultacao = False
         # Transcrição com confiança baixa é chute do Whisper em cima de ruído:
         # "Eu acho." no lugar de "Jarvis, que horas são". Melhor descartar.
         self.confianca_minima = confianca_minima
@@ -372,6 +379,24 @@ class Ouvinte:
             # Folga para o eco da última sílaba sair da sala antes de voltar ao normal.
             time.sleep(0.25)
             self.falando.clear()
+
+    def ativar_auscultacao(self, silencio_fim_s=5.0, fala_max_s=1800.0):
+        """Modo escuta longa: espera muito mais tempo entre frases antes de cortar.
+
+        5 s de silêncio e até 30 min de trecho contínuo. Útil quando o usuário
+        quer desabafar e vai pausar, pensar, voltar. O JARVIS só fecha o
+        trecho quando pedirem: `desativar_auscultacao()`.
+        """
+        self.silencio_fim_s = float(silencio_fim_s)
+        self.fala_max_s = float(fala_max_s)
+        self.modo_auscultacao = True
+        self.estado["modo_auscultacao"] = True
+
+    def desativar_auscultacao(self):
+        self.silencio_fim_s = self._silencio_fim_s_normal
+        self.fala_max_s = self._fala_max_s_normal
+        self.modo_auscultacao = False
+        self.estado["modo_auscultacao"] = False
 
     def trocar_microfone(self, nome):
         """Escolhe uma fonte já aberta ou devolve a escolha ao modo multi.
@@ -534,8 +559,8 @@ class Ouvinte:
         trecho = None
         silencio = 0
         n_pre = int(PRE_ROLL_S * SR / BLOCO)
-        n_fim = int(self.silencio_fim_s * SR / BLOCO)
-        n_max = int(FALA_MAX_S * SR / BLOCO)
+        # n_fim e n_max são lidos por iteração pra que ativar_auscultacao()
+        # mude o comportamento do VAD em tempo real, sem reiniciar.
         escuta = []                       # fala captada enquanto o JARVIS fala
         while not self.parar.is_set():
             try:
@@ -574,6 +599,8 @@ class Ouvinte:
             else:
                 trecho.append(bloco)
                 silencio = silencio + 1 if p < self.limiar_silencio else 0
+                n_fim = int(self.silencio_fim_s * SR / BLOCO)
+                n_max = int(self.fala_max_s * SR / BLOCO)
                 if silencio >= n_fim or len(trecho) >= n_max:
                     if len(trecho) - silencio > 6:  # ignora estalos de menos de ~0,2 s
                         audio = np.concatenate(trecho)

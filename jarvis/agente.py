@@ -610,8 +610,16 @@ class Agente(AgenteSimulado):
         if time.monotonic() - self.ultimo_pedido > CONVERSA_ESQUECE_APOS_S or self.cerebro.cheio():
             self.cerebro.novo_dialogo()
         self.ultimo_pedido = time.monotonic()
-        if self.memoria:
-            self.cerebro.definir_contexto(self.memoria.resumo_para_prompt())
+        if self.memoria or getattr(self.painel, "modo_auscultacao", False):
+            extras = []
+            if self.memoria:
+                resumo = self.memoria.resumo_para_prompt()
+                if resumo:
+                    extras.append(resumo)
+            if getattr(self.painel, "modo_auscultacao", False):
+                extras.append("ESTADO: modo_auscultacao: true (siga a sessao AUSCULTACAO das instrucoes).")
+            if hasattr(self.cerebro, "definir_contexto"):
+                self.cerebro.definir_contexto("\n\n".join(extras))
 
         marca = self.cerebro.marcar()
         try:

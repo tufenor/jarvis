@@ -60,6 +60,9 @@ class Painel:
         # Presença por aparelho companheiro (A53, iPhone, etc.).
         # Mantemos o último registro em presenca_mobile por compatibilidade.
         self.presencas_moveis = {}
+        # Modo auscultação: ligado por skills.auscultacao. O cérebro lê isso
+        # e troca o tom (escuta ativa, nada de solução não pedida).
+        self.modo_auscultacao = False
 
     # ---- mudanças -------------------------------------------------------
 
@@ -118,6 +121,7 @@ class Painel:
             "skills": list(self.skills),
             "presenca_mobile": dict(self.presenca_mobile),
             "presencas_moveis": {k: dict(v) for k, v in self.presencas_moveis.items()},
+            "modo_auscultacao": bool(self.modo_auscultacao),
             "alertas": self.alertas(),
             "atividade": list(self.atividade),
         }

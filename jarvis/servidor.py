@@ -28,6 +28,7 @@ from .placa import ACOES_LUZ, Placa, agente_energia_no_ar, descrever_erro
 from .satelite import (FilaSatelite, PonteCelular,
                        carregar_ou_criar_token, criar_router as criar_router_satelite)
 from .simulador import AgenteSimulado
+from .energia import ControleBrilho, deve_economizar, ha_presenca_conhecida, segundos_desde_entrada
 
 INTERFACE = PASTA / "interface"
 
@@ -117,6 +118,68 @@ async def vigiar_janela(agente, repouso_apos_s):
             await asyncio.to_thread(agente.janela.repousar)
 
 
+async def vigiar_economia(agente, config, brilho=None, entrada=segundos_desde_entrada):
+    """Minimiza e reduz brilho após inatividade, restaurando ao retorno local."""
+    politica = config.get("economia_energia", {}) or {}
+    if not politica.get("ativar", False) or not getattr(agente, "janela", None):
+        return
+    limite = max(60.0, float(politica.get("inatividade_apos_s", 300)))
+    intervalo = max(2.0, float(politica.get("verificar_a_cada_s", 5)))
+    brilho = brilho or ControleBrilho()
+    economizado = False
+    while True:
+        await asyncio.sleep(intervalo)
+        janela = agente.janela
+        if janela.bloqueada:
+            continue
+        parado = time.monotonic() - agente.ultima_atividade
+        entrada_s = entrada()
+        presenca = (
+            politica.get("respeitar_presenca_mobile", True)
+            and ha_presenca_conhecida(agente.painel)
+        )
+        pode_economizar = deve_economizar(
+            agente.painel.agente["estado"], parado, entrada_s, limite, presenca
+        )
+        if pode_economizar and not economizado:
+            brilho.capturar(politica.get("brilho_retorno", 75))
+            brilho_ok = brilho.definir(politica.get("brilho_ausente", 25))
+            janela_ok = janela.minimizar()
+            economizado = True
+            if brilho_ok and janela_ok:
+                agente.painel.registrar(
+                    "energia", "Modo econômico: JARVIS minimizado e brilho reduzido"
+                )
+            else:
+                partes = []
+                if not brilho_ok:
+                    partes.append("brilho não pôde ser ajustado neste monitor")
+                if not janela_ok:
+                    partes.append("janela não pôde ser minimizada")
+                agente.painel.registrar(
+                    "erro", "Modo econômico parcial: " + "; ".join(partes)
+                )
+            await agente.painel.publicar()
+        elif economizado and not pode_economizar:
+            brilho_ok = brilho.restaurar(politica.get("brilho_retorno", 75))
+            janela_ok = janela.restaurar()
+            economizado = False
+            if brilho_ok and janela_ok:
+                agente.painel.registrar(
+                    "energia", "Modo econômico encerrado: atividade detectada"
+                )
+            else:
+                partes = []
+                if not brilho_ok:
+                    partes.append("brilho não pôde ser restaurado")
+                if not janela_ok:
+                    partes.append("janela não pôde ser restaurada")
+                agente.painel.registrar(
+                    "erro", "Restauração do modo econômico parcial: " + "; ".join(partes)
+                )
+            await agente.painel.publicar()
+
+
 ESPERA_CEREBRO_S = [10, 20, 30, 60, 120]
 
 
@@ -152,7 +215,8 @@ def criar_agente(config, painel, placa, cerebro=None, abrir=None, voz=None, ouvi
     diario = Diario(PASTA.parent / "dados" / "diario")
     contexto = {"config": config, "placa": placa, "janela": janela,
                 "painel": painel, "abrir": abrir or _abrir_padrao,
-                "memoria": memoria, "celular": ponte_celular}
+                "memoria": memoria, "celular": ponte_celular,
+                "ouvinte": ouvinte}
     skills = Skills(contexto)
     ferramentas.update(skills.ferramentas())
     ferramentas.update({f.nome: f for f in criar_ferramentas_de_skills(skills)})
@@ -214,6 +278,7 @@ def criar_app(config, placa=None, iniciar_vigias=True, cerebro=None, abrir=None,
                 if janela:
                     tarefas.append(asyncio.create_task(
                         vigiar_janela(agente, config.get("janela", {}).get("repouso_apos_s", 60))))
+                    tarefas.append(asyncio.create_task(vigiar_economia(agente, config)))
             tarefas.append(asyncio.create_task(
                 vigiar_placa(painel, placa, config["placa"]["intervalo_s"])))
             tarefas.append(asyncio.create_task(
