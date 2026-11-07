@@ -8,6 +8,8 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.Mic
+import androidx.compose.material.icons.filled.MicOff
 import androidx.compose.material.icons.outlined.Settings
 import androidx.compose.material.icons.outlined.Troubleshoot
 import androidx.compose.material3.*
@@ -25,6 +27,7 @@ import androidx.lifecycle.ViewModel
 import com.jarvis.companion.R
 import com.jarvis.companion.core.di.Services
 import com.jarvis.companion.data.network.ConexaoCanal
+import com.jarvis.companion.data.voz.VozMovel
 import com.jarvis.companion.ui.common.CoreMark
 import com.jarvis.companion.ui.common.StatusCard
 import com.jarvis.companion.ui.common.StatusChip
@@ -45,9 +48,18 @@ fun MainScreen(
 
     val visao by vm.visao.collectAsState()
     val aviso by vm.aviso.collectAsState()
+    val vozEstado by vm.vozEstado.collectAsState()
+    val vozParcial by vm.vozParcial.collectAsState()
+    val modoContinuo by vm.modoContinuo.collectAsState()
     val ctx = LocalContext.current
     val permissao = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) {
         vm.verificarPresenca()
+    }
+    val micPerm = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { ok ->
+        if (ok) vm.falarUmaVez()
+    }
+    val micPermContinuo = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { ok ->
+        if (ok) vm.alternarModoContinuo()
     }
 
     var comando by remember { mutableStateOf("") }
@@ -92,6 +104,13 @@ fun MainScreen(
         ) {
             HeroCard(visao)
             GradeStatus(visao)
+            CartaoVoz(
+                estado = vozEstado,
+                parcial = vozParcial,
+                modoContinuo = modoContinuo,
+                aoFalar = { micPerm.launch(Manifest.permission.RECORD_AUDIO) },
+                aoAlternarContinuo = { micPermContinuo.launch(Manifest.permission.RECORD_AUDIO) },
+            )
             CartaoComando(
                 texto = comando,
                 onTexto = { comando = it },
@@ -220,6 +239,54 @@ private fun CartaoPresenca(nomeAparelho: String, verificar: () -> Unit) {
                 Text(stringResource(R.string.presence_now))
             }
             Text("Aparelho: $nomeAparelho", style = MaterialTheme.typography.labelMedium, color = TextoAtenuado)
+        }
+    }
+}
+
+@Composable
+private fun CartaoVoz(
+    estado: VozMovel.Estado,
+    parcial: String,
+    modoContinuo: Boolean,
+    aoFalar: () -> Unit,
+    aoAlternarContinuo: () -> Unit,
+) {
+    val (titulo, cor) = when (estado) {
+        VozMovel.Estado.Ouvindo -> "OUVINDO..." to NucleoAzul
+        VozMovel.Estado.Processando -> "PENSANDO..." to NucleoAmbar
+        VozMovel.Estado.Falando -> "FALANDO..." to NucleoAzul
+        VozMovel.Estado.SemSuporte -> "SEM SERVICO DE VOZ" to PerigoVermelho
+        VozMovel.Estado.SemPermissao -> "SEM PERMISSAO DE MIC" to PerigoVermelho
+        VozMovel.Estado.Repouso -> if (modoContinuo) "ESPERANDO 'JARVIS'..." to TextoSuave
+                                   else "TOQUE PARA FALAR" to TextoSuave
+    }
+    ElevatedCard(colors = CardDefaults.elevatedCardColors(containerColor = Superficie)) {
+        Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+            Row(verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                Text("Voz", style = MaterialTheme.typography.titleMedium, color = Texto)
+                StatusChip(titulo, cor)
+            }
+            if (parcial.isNotBlank()) {
+                Text("\"$parcial\"", style = MaterialTheme.typography.bodyMedium, color = TextoSuave)
+            }
+            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                Button(onClick = aoFalar, modifier = Modifier.weight(1f),
+                       enabled = estado != VozMovel.Estado.Ouvindo) {
+                    Icon(Icons.Filled.Mic, contentDescription = null)
+                    Spacer(Modifier.width(6.dp))
+                    Text("FALAR")
+                }
+                val icone = if (modoContinuo) Icons.Filled.MicOff else Icons.Filled.Mic
+                val rotulo = if (modoContinuo) "DESATIVAR" else "SEMPRE OUVINDO"
+                FilledTonalButton(onClick = aoAlternarContinuo, modifier = Modifier.weight(1f)) {
+                    Icon(icone, contentDescription = null)
+                    Spacer(Modifier.width(6.dp))
+                    Text(rotulo)
+                }
+            }
+            Text("Sempre ouvindo: diga 'Jarvis, ...' para dar um comando. A resposta é falada no celular.",
+                 style = MaterialTheme.typography.bodySmall, color = TextoAtenuado)
         }
     }
 }

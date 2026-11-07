@@ -6,12 +6,19 @@ import com.jarvis.companion.core.di.Services
 import com.jarvis.companion.data.network.ConexaoCanal
 import com.jarvis.companion.data.network.Retrato
 import com.jarvis.companion.data.presence.PresenceReporter
+import com.jarvis.companion.data.voz.Hotword
+import com.jarvis.companion.data.voz.VozMovel
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.distinctUntilChanged
+import kotlinx.coroutines.flow.filterNotNull
+import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.flow.SharingStarted
+import kotlinx.coroutines.flow.onEach
+import kotlinx.coroutines.flow.launchIn
 import kotlinx.coroutines.launch
 
 class MainViewModel(private val services: Services) : ViewModel() {
@@ -31,11 +38,63 @@ class MainViewModel(private val services: Services) : ViewModel() {
     }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000),
               MainVisao(ConexaoCanal.Offline, null, "a53", false))
 
+    // Voz do celular
+    val vozEstado: StateFlow<VozMovel.Estado> = services.voz.estado
+    val vozParcial: StateFlow<String> = services.voz.parcial
+    private val _modoContinuo = MutableStateFlow(false)
+    val modoContinuo: StateFlow<Boolean> = _modoContinuo.asStateFlow()
+
     init {
         services.channel.conectar()
+
+        // Toda vez que a ultimaResposta mudar, se o modo de voz estiver ativo
+        // a resposta e falada automaticamente no alto-falante do celular.
+        services.channel.ultimo
+            .map { it?.agente?.ultimaResposta.orEmpty() }
+            .distinctUntilChanged()
+            .filterNotNull()
+            .onEach { resposta ->
+                if (resposta.isBlank()) return@onEach
+                services.voz.falar(resposta) {
+                    if (_modoContinuo.value) iniciarEscutaHotword()
+                }
+            }
+            .launchIn(viewModelScope)
     }
 
-    override fun onCleared() { services.channel.desconectar() }
+    override fun onCleared() {
+        services.channel.desconectar()
+        services.voz.desligar()
+    }
+
+    /** Toque unico: ouve uma vez, envia como comando. */
+    fun falarUmaVez() = viewModelScope.launch {
+        services.voz.ouvir { texto ->
+            if (!texto.isNullOrBlank()) enviar(texto)
+        }
+    }
+
+    /** Toggle do modo continuo com hotword "Jarvis". */
+    fun alternarModoContinuo() {
+        _modoContinuo.value = !_modoContinuo.value
+        if (_modoContinuo.value) iniciarEscutaHotword() else services.voz.pararTudo()
+    }
+
+    private fun iniciarEscutaHotword() {
+        if (!_modoContinuo.value) return
+        services.voz.ouvir { texto ->
+            val comando = Hotword.extrairComando(texto)
+            when {
+                comando == null -> {
+                    if (_modoContinuo.value) iniciarEscutaHotword()
+                }
+                comando.isBlank() -> {
+                    services.voz.falar("Estou aqui.") { iniciarEscutaHotword() }
+                }
+                else -> enviar(comando)
+            }
+        }
+    }
 
     fun enviar(texto: String) = viewModelScope.launch {
         if (texto.isBlank()) return@launch
