@@ -45,6 +45,7 @@ class Janela:
         self.janela = None
         self.janelas_bloqueio = []
         self.atual = None
+        self.minimizada = False
         self.trava = threading.Lock()
 
     @staticmethod
@@ -62,7 +63,7 @@ class Janela:
         if gui is None or uid is None:
             return False
         try:
-            if operacao in {"show", "destroy_window", "restore"}:
+            if operacao in {"show", "destroy_window", "restore", "minimize"}:
                 getattr(gui, operacao)(uid)
             elif operacao == "move":
                 getattr(gui, operacao)(args[0], args[1], uid)
@@ -183,7 +184,28 @@ class Janela:
             self._gui(self.janela, "move", t.x, t.y)
             self._gui(self.janela, "resize", t.width, t.height)
             self.atual = indice
+            self.minimizada = False
         return indice
+
+    def minimizar(self):
+        """Minimiza somente a janela do JARVIS, sem suspender o Windows."""
+        if not self.janela:
+            return False
+        with self.trava:
+            ok = self._gui(self.janela, "minimize")
+            if ok:
+                self.minimizada = True
+            return ok
+
+    def restaurar(self):
+        """Restaura a janela sem forçar foco ou mudar de monitor."""
+        if not self.janela:
+            return False
+        with self.trava:
+            ok = self._gui(self.janela, "restore")
+            if ok:
+                self.minimizada = False
+            return ok
 
     def chamar(self):
         indice = self.ir_para(self.tela_chamada)

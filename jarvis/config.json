@@ -62,6 +62,14 @@
     "tela_repouso": 1,
     "repouso_apos_s": 15
   },
+  "economia_energia": {
+    "ativar": true,
+    "inatividade_apos_s": 300,
+    "verificar_a_cada_s": 5,
+    "brilho_ausente": 25,
+    "brilho_retorno": 75,
+    "respeitar_presenca_mobile": true
+  },
   "bloqueio_pos_login": {
     "ativar": false,
     "frase_liberar": "liberar tela",

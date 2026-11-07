@@ -28,3 +28,13 @@ class IncidentesTests(unittest.TestCase):
             registro = Incidentes(Path(pasta) / "incidentes.jsonl")
             self.assertTrue(registro.deve_registrar("resposta", "Não entendi o pedido."))
             self.assertFalse(registro.deve_registrar("fala", "não entendi você"))
+
+    def test_classifica_entendimento_e_execucao(self):
+        self.assertEqual(
+            Incidentes.categoria_de("resposta", "Não entendi o comando"),
+            "entendimento",
+        )
+        self.assertEqual(
+            Incidentes.categoria_de("erro", "Falhou ao abrir o programa"),
+            "execucao",
+        )

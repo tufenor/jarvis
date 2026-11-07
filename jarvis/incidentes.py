@@ -18,6 +18,16 @@ _SEGREDO = re.compile(
     r"\s*[:=]?\s*[^\s,;]+"
 )
 
+_FALHAS_ENTENDIMENTO = (
+    "não entendi", "nao entendi", "não reconheci", "nao reconheci",
+    "me perdi", "frase ficou misturada", "não ficou claro", "nao ficou claro",
+)
+_FALHAS_EXECUCAO = (
+    "não consegui", "nao consegui", "não foi possível", "nao foi possivel",
+    "falhou", "erro", "indisponível", "indisponivel", "não respondeu",
+    "nao respondeu",
+)
+
 
 def _limpar(valor):
     texto = "" if valor is None else str(valor)
@@ -35,11 +45,19 @@ class Incidentes:
             return True
         if tipo not in {"resposta", "sistema"}:
             return False
+        return Incidentes.categoria_de(tipo, texto) != "observacao"
+
+    @staticmethod
+    def categoria_de(tipo, texto):
+        """Classifica o incidente para a revisão automática do JARVIS."""
+        if tipo == "erro":
+            return "execucao"
         normalizado = str(texto).casefold()
-        return any(chave in normalizado for chave in (
-            "não entendi", "nao entendi", "não consegui", "nao consegui",
-            "não foi possível", "nao foi possivel", "me perdi",
-        ))
+        if any(chave in normalizado for chave in _FALHAS_ENTENDIMENTO):
+            return "entendimento"
+        if any(chave in normalizado for chave in _FALHAS_EXECUCAO):
+            return "execucao"
+        return "observacao"
 
     def registrar(self, tipo, texto, estado=None):
         if not self.deve_registrar(tipo, texto):
@@ -48,6 +66,7 @@ class Incidentes:
         evento = {
             "quando": datetime.now().isoformat(timespec="seconds"),
             "tipo": _limpar(tipo),
+            "categoria": _limpar(self.categoria_de(tipo, texto)),
             "mensagem": _limpar(texto),
             "estado": _limpar(estado.get("estado")),
             "detalhe": _limpar(estado.get("detalhe")),

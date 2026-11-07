@@ -1179,3 +1179,26 @@ lista), headset USB. O Intelbras funciona, mas por ser câmera a qualidade
   disparado; com dois ou mais rostos, ou rosto não confirmado, o alerta e o
   upload continuam. Como `dados/rosto.json` ainda não existe, a confirmação
   facial permanece inativa até o cadastro do rosto. Validação: 268 testes OK.
+
+## 2026-11-07 — Fork Open Camera A53 (base inicial)
+
+- Clonado Open Camera SourceForge em `C:\JARVIS\open-camera-a53` (fora do
+  projeto JARVIS principal, GPL preservada). Commit base `0dd4cbe7`.
+- Nova camada `net.sourceforge.opencamera.a53.DeviceCapabilityProfile`: lê
+  todas as `CameraCharacteristics` de cada câmera e devolve um objeto que diz
+  o que o HAL do SM-A536E realmente aceita (sem inventar RAW, MANUAL_SENSOR
+  ou estabilização). Exporta JSON (schemaVersion=1) e relatório legível.
+- Nova activity `DiagnosticActivity` registrada no AndroidManifest com seu
+  próprio ícone de launcher ("A53 Diag"); exporta JSON em
+  `getExternalFilesDir()/diagnostico/` e tem botão de compartilhar.
+- `FileProvider` registrado em `xml/filepaths_a53.xml`.
+- Testes unitários `DeviceCapabilityProfileTest` (pure JVM): JSON bem-formado,
+  booleanos honestos (manualExposure só quando MANUAL_SENSOR + ranges;
+  manualFocus só quando calibrado + minFocusDistance > 0 + MANUAL_SENSOR).
+- Pendente: UI adaptativa ampla (esconder controles não suportados no
+  MyPreferenceFragment, perfis Estável/Qualidade), teste instrumentado,
+  comparação fotográfica no A53. Depende do aparelho em mãos.
+- Build: JDK 21 (`C:\Program Files\Microsoft\jdk-21.0.13.21-hotspot`), SDK em
+  `%LOCALAPPDATA%\Packages\OpenAI.Codex_2p2nqsd0c76g0\LocalCache\Local\Android\Sdk`.
+  AGP 8.13.2 / Gradle 8.13 / compileSdk 36 / targetSdk 36 / minSdk 23.
+  Toolchain do app pede Java 17; o Gradle resolve via auto-provisioning.

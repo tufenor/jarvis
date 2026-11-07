@@ -18,6 +18,7 @@ fun SettingsScreen(services: Services, voltar: () -> Unit) {
     val atual by services.settings.state.collectAsState()
     var url by remember { mutableStateOf(atual.baseUrl) }
     var nome by remember { mutableStateOf(atual.deviceName) }
+    var operador by remember { mutableStateOf(atual.operatorName) }
     var saver by remember { mutableStateOf(atual.batterySaver) }
 
     Scaffold(
@@ -50,6 +51,13 @@ fun SettingsScreen(services: Services, voltar: () -> Unit) {
                 label = { Text(stringResource(R.string.settings_device_name)) },
                 singleLine = true, modifier = Modifier.fillMaxWidth(),
             )
+            OutlinedTextField(
+                value = operador, onValueChange = { operador = it },
+                label = { Text("Como o JARVIS deve te chamar") },
+                placeholder = { Text("SENHOR") },
+                supportingText = { Text("Aparece na saudação do painel. Use seu nome ou um título.") },
+                singleLine = true, modifier = Modifier.fillMaxWidth(),
+            )
             Row(verticalAlignment = androidx.compose.ui.Alignment.CenterVertically) {
                 Switch(checked = saver, onCheckedChange = { saver = it })
                 Spacer(Modifier.width(12.dp))
@@ -59,6 +67,7 @@ fun SettingsScreen(services: Services, voltar: () -> Unit) {
                 onClick = {
                     services.settings.updateBaseUrl(url)
                     services.settings.updateDeviceName(nome)
+                    services.settings.updateOperatorName(operador)
                     services.settings.updateBatterySaver(saver)
                     voltar()
                 },

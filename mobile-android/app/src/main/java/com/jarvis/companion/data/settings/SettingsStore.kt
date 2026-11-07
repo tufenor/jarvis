@@ -26,6 +26,9 @@ class SettingsStore internal constructor(private val prefs: SharedPreferences) {
     fun updateBaseUrl(url: String) = edit { putString(KEY_URL, normalize(url)) }
     fun updateDeviceName(name: String) = edit { putString(KEY_DEVICE, name.trim().ifBlank { "a53" }) }
     fun updateBatterySaver(on: Boolean) = edit { putBoolean(KEY_SAVER, on) }
+    fun updateOperatorName(name: String) = edit {
+        putString(KEY_OPERATOR, name.trim().ifBlank { "SENHOR" })
+    }
 
     internal fun storeCookies(value: String) = edit { putString(KEY_COOKIES, value) }
     internal fun readCookies(): String = prefs.getString(KEY_COOKIES, "") ?: ""
@@ -43,6 +46,7 @@ class SettingsStore internal constructor(private val prefs: SharedPreferences) {
         baseUrl = prefs.getString(KEY_URL, "") ?: "",
         deviceName = prefs.getString(KEY_DEVICE, "a53") ?: "a53",
         batterySaver = prefs.getBoolean(KEY_SAVER, false),
+        operatorName = prefs.getString(KEY_OPERATOR, "SENHOR") ?: "SENHOR",
     )
 
     companion object {
@@ -52,6 +56,7 @@ class SettingsStore internal constructor(private val prefs: SharedPreferences) {
         private const val KEY_SAVER = "battery_saver"
         private const val KEY_COOKIES = "cookies"
         private const val KEY_AGENT_TOKEN = "agent_token"
+        private const val KEY_OPERATOR = "operator_name"
 
         fun create(context: Context): SettingsStore {
             val masterKey = MasterKey.Builder(context)
@@ -81,4 +86,5 @@ data class Settings(
     val baseUrl: String,
     val deviceName: String,
     val batterySaver: Boolean,
+    val operatorName: String = "SENHOR",
 )

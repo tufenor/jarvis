@@ -36,9 +36,9 @@ class MainViewModel(private val services: Services) : ViewModel() {
         services.channel.conexao, services.channel.ultimo, services.settings.state,
     ) { canal, retrato, cfg ->
         MainVisao(conexao = canal, retrato = retrato, nomeAparelho = cfg.deviceName,
-                  modoEconomico = cfg.batterySaver)
+                  modoEconomico = cfg.batterySaver, operador = cfg.operatorName)
     }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000),
-              MainVisao(ConexaoCanal.Offline, null, "a53", false))
+              MainVisao(ConexaoCanal.Offline, null, "a53", false, "SENHOR"))
 
     // Voz do celular
     val vozEstado: StateFlow<VozMovel.Estado> = services.voz.estado
@@ -173,4 +173,5 @@ data class MainVisao(
     val retrato: Retrato?,
     val nomeAparelho: String,
     val modoEconomico: Boolean,
+    val operador: String = "SENHOR",
 )
