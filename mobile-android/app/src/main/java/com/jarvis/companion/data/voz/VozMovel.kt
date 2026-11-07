@@ -8,6 +8,7 @@ import android.speech.RecognizerIntent
 import android.speech.SpeechRecognizer
 import android.speech.tts.TextToSpeech
 import android.speech.tts.UtteranceProgressListener
+import android.speech.tts.Voice
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
@@ -40,12 +41,19 @@ class VozMovel(context: Context) {
     private var aoFalarTerminado: (() -> Unit)? = null
 
     init {
-        tts = TextToSpeech(ctx) { status ->
-            if (status == TextToSpeech.SUCCESS) {
-                tts?.language = Locale("pt", "BR")
-                tts?.setSpeechRate(1.05f)
-            }
+        // Prefere o motor da Google (vozes neurais em pt-BR). Se nao estiver
+        // instalado, cai para o motor padrao.
+        val motorPreferido = "com.google.android.tts"
+        val onInit = TextToSpeech.OnInitListener { status ->
+            if (status != TextToSpeech.SUCCESS) return@OnInitListener
+            tts?.language = Locale("pt", "BR")
+            tts?.setSpeechRate(1.0f)
+            tts?.setPitch(0.95f)
+            escolherMelhorVoz(tts)
         }
+        tts = runCatching {
+            TextToSpeech(ctx, onInit, motorPreferido)
+        }.getOrElse { TextToSpeech(ctx, onInit) }
         tts?.setOnUtteranceProgressListener(object : UtteranceProgressListener() {
             override fun onStart(utteranceId: String?) { _estado.value = Estado.Falando }
             override fun onDone(utteranceId: String?) {
@@ -99,6 +107,39 @@ class VozMovel(context: Context) {
         tts?.stop()
         tts?.shutdown()
         tts = null
+    }
+
+    /**
+     * Varre as vozes instaladas e escolhe a de melhor qualidade em pt-BR.
+     * Prefere: QUALITY_VERY_HIGH ou QUALITY_HIGH, feminina se houver, e
+     * evita vozes marcadas como `NOT_INSTALLED` ou que exigem internet.
+     */
+    private fun escolherMelhorVoz(engine: TextToSpeech?) {
+        val tts = engine ?: return
+        val vozes = runCatching { tts.voices }.getOrNull().orEmpty()
+        val candidatas = vozes.filter {
+            it.locale.language == "pt" && it.locale.country == "BR"
+                    && "notInstalled" !in (it.features ?: emptySet())
+        }
+        if (candidatas.isEmpty()) return
+        val melhor = candidatas.maxByOrNull { v ->
+            var pontos = 0
+            pontos += when (v.quality) {
+                Voice.QUALITY_VERY_HIGH -> 400
+                Voice.QUALITY_HIGH -> 300
+                Voice.QUALITY_NORMAL -> 200
+                Voice.QUALITY_LOW -> 100
+                else -> 0
+            }
+            // Vozes neurais da Google geralmente contem "network", "neural" ou "wavenet".
+            val nome = v.name.lowercase()
+            if ("neural" in nome || "wavenet" in nome) pontos += 80
+            if ("network" in nome) pontos += 40
+            // Preferencia leve por feminina (corresponde ao padrao faber/cadu).
+            if ("female" in nome || nome.endsWith("f")) pontos += 10
+            pontos
+        }
+        melhor?.let { tts.voice = it }
     }
 
     private fun pararReconhecedor() {

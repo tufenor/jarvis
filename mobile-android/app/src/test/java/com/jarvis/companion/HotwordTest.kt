@@ -19,4 +19,14 @@ class HotwordTest {
         assertNull(Hotword.extrairComando(""))
         assertNull(Hotword.extrairComando(null))
     }
+
+    @Test fun ignora_hotword_no_meio_da_frase() {
+        // Evita falso positivo com TV ("…ontem o Jarvis…").
+        assertNull(Hotword.extrairComando("a reportagem de ontem jarvis teve audiencia"))
+    }
+
+    @Test fun aceita_hotword_na_primeira_ou_segunda_palavra() {
+        assertEquals("tudo bem",
+            Hotword.extrairComando("oi Jarvis tudo bem"))
+    }
 }
