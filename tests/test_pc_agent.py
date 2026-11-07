@@ -28,7 +28,8 @@ class PCAgentTests(unittest.TestCase):
         self.suspensoes += 1
 
     def action(self, action="shutdown", token=None, ip="192.168.0.55",
-               confirmation="SHUTDOWN", pending=False):
+               confirmation="SHUTDOWN", pending=False,
+               jarvis_rodando=None, iniciar_jarvis=None):
         token = self.token if token is None else token
         return process_action(
             action=action,
@@ -40,7 +41,52 @@ class PCAgentTests(unittest.TestCase):
             pending=pending,
             run_command=self.run_command,
             suspend=self.suspend,
+            jarvis_rodando=jarvis_rodando or (lambda: False),
+            iniciar_jarvis=iniciar_jarvis or (lambda: (True, None)),
         )
+
+    # ---- start_jarvis ---------------------------------------------------
+
+    def test_start_jarvis_when_down_launches_and_returns_202(self):
+        chamadas = []
+        status, result, pending = self.action(
+            action="start_jarvis", confirmation="START",
+            jarvis_rodando=lambda: False,
+            iniciar_jarvis=lambda: (chamadas.append(1), (True, None))[1],
+        )
+        self.assertEqual(status, 202)
+        self.assertEqual(result["status"], "starting")
+        self.assertEqual(chamadas, [1])
+        self.assertFalse(pending)
+
+    def test_start_jarvis_when_up_returns_already_running_without_relaunch(self):
+        chamadas = []
+        status, result, _ = self.action(
+            action="start_jarvis", confirmation="START",
+            jarvis_rodando=lambda: True,
+            iniciar_jarvis=lambda: (chamadas.append(1), (True, None))[1],
+        )
+        self.assertEqual(status, 200)
+        self.assertEqual(result["status"], "already_running")
+        self.assertEqual(chamadas, [])
+
+    def test_start_jarvis_requires_its_own_confirmation(self):
+        status, _, _ = self.action(action="start_jarvis", confirmation="SHUTDOWN")
+        self.assertEqual(status, 400)
+
+    def test_start_jarvis_bad_token_refuses(self):
+        status, _, _ = self.action(action="start_jarvis", confirmation="START",
+                                   token="f" * 32)
+        self.assertEqual(status, 401)
+
+    def test_start_jarvis_reports_launch_failure(self):
+        status, result, _ = self.action(
+            action="start_jarvis", confirmation="START",
+            jarvis_rodando=lambda: False,
+            iniciar_jarvis=lambda: (False, "python nao encontrado"),
+        )
+        self.assertEqual(status, 503)
+        self.assertIn("python nao encontrado", result["error"])
 
     def test_sleep_suspends_without_running_any_shutdown_command(self):
         # Suspender nao pode virar desligamento: de desligado a placa Wi-Fi

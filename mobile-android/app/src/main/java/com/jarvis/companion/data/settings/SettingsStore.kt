@@ -31,6 +31,9 @@ class SettingsStore internal constructor(private val prefs: SharedPreferences) {
     internal fun readCookies(): String = prefs.getString(KEY_COOKIES, "") ?: ""
     internal fun clearCookies() = edit { remove(KEY_COOKIES) }
 
+    fun updateAgentToken(token: String) = edit { putString(KEY_AGENT_TOKEN, token.trim()) }
+    fun readAgentToken(): String = prefs.getString(KEY_AGENT_TOKEN, "") ?: ""
+
     private inline fun edit(block: SharedPreferences.Editor.() -> Unit) {
         prefs.edit().apply(block).apply()
         _state.value = snapshot()
@@ -48,6 +51,7 @@ class SettingsStore internal constructor(private val prefs: SharedPreferences) {
         private const val KEY_DEVICE = "device_name"
         private const val KEY_SAVER = "battery_saver"
         private const val KEY_COOKIES = "cookies"
+        private const val KEY_AGENT_TOKEN = "agent_token"
 
         fun create(context: Context): SettingsStore {
             val masterKey = MasterKey.Builder(context)

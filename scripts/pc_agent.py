@@ -48,11 +48,49 @@ def _suspend():
         raise OSError("O Windows recusou a suspensao")
 
 
+def _jarvis_rodando(porta=8080):
+    """O servidor do JARVIS esta no ar? Checa pelo /api/saude em localhost."""
+    import urllib.request
+    try:
+        with urllib.request.urlopen(f"http://127.0.0.1:{porta}/api/saude", timeout=1.5) as r:
+            return r.status == 200
+    except Exception:
+        return False
+
+
+def _iniciar_jarvis():
+    """Inicia `python -m jarvis --servidor` oculto; nao espera o processo."""
+    raiz = Path(__file__).resolve().parents[1]
+    venv_python = raiz / ".venv" / "Scripts" / "pythonw.exe"
+    python = venv_python if venv_python.exists() else (
+        raiz / ".venv" / "Scripts" / "python.exe"
+    )
+    if not python.exists():
+        return False, "python do venv nao encontrado"
+    try:
+        creationflags = 0
+        if os.name == "nt":
+            creationflags = 0x00000008 | 0x00000200  # DETACHED_PROCESS | CREATE_NEW_PROCESS_GROUP
+        subprocess.Popen(
+            [str(python), "-m", "jarvis", "--servidor"],
+            cwd=str(raiz),
+            stdin=subprocess.DEVNULL,
+            stdout=subprocess.DEVNULL,
+            stderr=subprocess.DEVNULL,
+            close_fds=True,
+            creationflags=creationflags,
+        )
+        return True, None
+    except OSError as exc:
+        return False, str(exc)
+
+
 def process_action(action, authorization, expected_digest, allowed_network,
                    client_ip, confirmation, pending, run_command=_run_command,
-                   suspend=_suspend):
+                   suspend=_suspend, jarvis_rodando=_jarvis_rodando,
+                   iniciar_jarvis=_iniciar_jarvis):
     """Validate a fixed power action and return (HTTP status, JSON, pending)."""
-    if action not in ("shutdown", "cancel", "sleep"):
+    if action not in ("shutdown", "cancel", "sleep", "start_jarvis"):
         return 404, {"error": "Rota inexistente"}, pending
     if not isinstance(expected_digest, str) or not re.fullmatch(r"[0-9a-f]{64}", expected_digest):
         return 503, {"error": "Agente nao configurado"}, pending
@@ -83,6 +121,17 @@ def process_action(action, authorization, expected_digest, allowed_network,
         if result != 0:
             return 503, {"error": "Windows recusou o desligamento"}, pending
         return 202, {"status": "scheduled", "delay_seconds": 30}, True
+
+    if action == "start_jarvis":
+        # Confirmacao exigida para evitar start acidental, igual as outras acoes.
+        if confirmation != "START":
+            return 400, {"error": "Confirmacao necessaria"}, pending
+        if jarvis_rodando():
+            return 200, {"status": "already_running"}, pending
+        ok, motivo = iniciar_jarvis()
+        if not ok:
+            return 503, {"error": f"Falhou ao iniciar: {motivo}"}, pending
+        return 202, {"status": "starting"}, pending
 
     if action == "sleep":
         if confirmation != "SLEEP":
@@ -186,7 +235,8 @@ class AgentHandler(BaseHTTPRequestHandler):
     def do_POST(self):
         actions = {"/shutdown": ("shutdown", "SHUTDOWN"),
                    "/cancel": ("cancel", "CANCEL"),
-                   "/sleep": ("sleep", "SLEEP")}
+                   "/sleep": ("sleep", "SLEEP"),
+                   "/start_jarvis": ("start_jarvis", "START")}
         if self.path not in actions:
             self._reply(404, {"error": "Rota inexistente"})
             return

@@ -15,6 +15,12 @@ android {
         versionCode = 1
         versionName = "0.1.0"
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
+
+        // Le o token do pc_agent de agente/TOKEN.txt (fora da pasta mobile),
+        // injeta no APK via BuildConfig. Vazio quando o arquivo nao existe.
+        val tokenFile = rootProject.file("../agente/TOKEN.txt")
+        val agentToken = if (tokenFile.exists()) tokenFile.readText().trim() else ""
+        buildConfigField("String", "PC_AGENT_TOKEN", "\"$agentToken\"")
     }
 
     buildTypes {

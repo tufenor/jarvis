@@ -29,6 +29,7 @@ import androidx.navigation.compose.composable
 import androidx.navigation.compose.rememberNavController
 import com.jarvis.companion.core.di.Services
 import com.jarvis.companion.data.auth.AuthEstado
+import com.jarvis.companion.data.network.PcAgentClient
 import com.jarvis.companion.data.network.WakeOnLan
 import com.jarvis.companion.ui.auth.LoginScreen
 import com.jarvis.companion.ui.diagnostics.DiagnosticsScreen
@@ -73,8 +74,8 @@ fun AppNav(services: Services) {
     when (fase) {
         Fase.Procurando -> TelaProcurando()
         Fase.NaoAchou -> TelaAcordarPc(
-            aoAcordar = { tentativa++ },
-            aoConfigurarManual = { services.settings.updateBaseUrl("http://192.168.0.6:8080") },
+            services = services,
+            aoReiniciar = { tentativa++ },
         )
         Fase.Pronto -> {
             val inicial = when {
@@ -129,9 +130,13 @@ private fun TelaProcurando() {
 }
 
 @Composable
-private fun TelaAcordarPc(aoAcordar: () -> Unit, aoConfigurarManual: () -> Unit) {
+private fun TelaAcordarPc(
+    services: com.jarvis.companion.core.di.Services,
+    aoReiniciar: () -> Unit,
+) {
     val escopo = rememberCoroutineScope()
     var status by remember { mutableStateOf<String?>(null) }
+    var trabalhando by remember { mutableStateOf(false) }
 
     Surface(modifier = Modifier.fillMaxSize(), color = MaterialTheme.colorScheme.background) {
         Column(
@@ -146,26 +151,52 @@ private fun TelaAcordarPc(aoAcordar: () -> Unit, aoConfigurarManual: () -> Unit)
             )
             Spacer(Modifier.height(16.dp))
             Text(
-                text = "O PC pode estar desligado ou suspenso. Posso acordar com um pacote mágico.",
+                text = "Posso acordar o PC e iniciar o JARVIS. Toque uma vez.",
                 style = MaterialTheme.typography.bodyMedium,
                 color = MaterialTheme.colorScheme.onBackground,
                 textAlign = TextAlign.Center,
             )
             Spacer(Modifier.height(24.dp))
-            Button(onClick = {
+            Button(enabled = !trabalhando, onClick = {
                 escopo.launch {
-                    val ok = WakeOnLan.acordar()
-                    status = if (ok) "Pacote enviado. Aguarde o PC ligar (~30 s)..." else "Falha ao enviar pacote"
-                    if (ok) {
-                        kotlinx.coroutines.delay(30_000)
-                        aoAcordar()
+                    trabalhando = true
+                    try {
+                        status = "Enviando pacote mágico (Wake-on-LAN)…"
+                        WakeOnLan.acordar()
+
+                        // 1) Tenta pc_agent já (PC acordado ou nunca desligou).
+                        status = "Pedindo pro PC iniciar o JARVIS…"
+                        var r = services.pcAgent.iniciarJarvis()
+
+                        // 2) Se não respondeu, espera o PC subir e tenta de novo.
+                        var tentativasExtras = 0
+                        while (r == PcAgentClient.Resultado.SemAgente && tentativasExtras < 6) {
+                            kotlinx.coroutines.delay(5_000)
+                            r = services.pcAgent.iniciarJarvis()
+                            tentativasExtras++
+                        }
+
+                        when (r) {
+                            PcAgentClient.Resultado.JaRodando,
+                            PcAgentClient.Resultado.Iniciando -> {
+                                status = "JARVIS subindo… conectando…"
+                                kotlinx.coroutines.delay(4_000)
+                                aoReiniciar()
+                            }
+                            PcAgentClient.Resultado.SemAgente ->
+                                status = "PC não respondeu. Veja a BIOS/UEFI e Wake-on-LAN."
+                            PcAgentClient.Resultado.SemToken ->
+                                status = "Token do agente não configurado no app."
+                            PcAgentClient.Resultado.Erro ->
+                                status = "O agente recusou o comando."
+                        }
+                    } finally {
+                        trabalhando = false
                     }
                 }
-            }) { Text("LIGAR PC") }
+            }) { Text("ABRIR JARVIS") }
             Spacer(Modifier.height(12.dp))
-            OutlinedButton(onClick = aoAcordar) { Text("TENTAR DE NOVO") }
-            Spacer(Modifier.height(12.dp))
-            OutlinedButton(onClick = aoConfigurarManual) { Text("USAR 192.168.0.6") }
+            OutlinedButton(enabled = !trabalhando, onClick = aoReiniciar) { Text("TENTAR DE NOVO") }
             status?.let {
                 Spacer(Modifier.height(16.dp))
                 Text(it, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onBackground)
