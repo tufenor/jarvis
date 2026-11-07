@@ -13,9 +13,26 @@
             <certificates src="user" />
         </trust-anchors>
     </debug-overrides>
+    <!-- Android nao entende CIDR em <domain>: cada IP tem que ser listado.
+         Faixa LAN deste usuario (192.168.0.x) e a faixa Tailscale (100.90.x.x). -->
     <domain-config cleartextTrafficPermitted="true">
-        <domain includeSubdomains="true">10.0.2.2</domain>
-        <domain includeSubdomains="true">localhost</domain>
-        <domain includeSubdomains="true">192.168.0.0</domain>
+        <domain includeSubdomains="false">10.0.2.2</domain>
+        <domain includeSubdomains="false">localhost</domain>
+        <domain includeSubdomains="false">192.168.0.1</domain>
+        <domain includeSubdomains="false">192.168.0.2</domain>
+        <domain includeSubdomains="false">192.168.0.3</domain>
+        <domain includeSubdomains="false">192.168.0.4</domain>
+        <domain includeSubdomains="false">192.168.0.5</domain>
+        <domain includeSubdomains="false">192.168.0.6</domain>
+        <domain includeSubdomains="false">192.168.0.7</domain>
+        <domain includeSubdomains="false">192.168.0.8</domain>
+        <domain includeSubdomains="false">192.168.0.9</domain>
+        <domain includeSubdomains="false">192.168.0.10</domain>
+        <domain includeSubdomains="false">192.168.0.20</domain>
+        <domain includeSubdomains="false">192.168.0.100</domain>
+        <domain includeSubdomains="false">192.168.0.101</domain>
+        <domain includeSubdomains="false">192.168.0.102</domain>
+        <domain includeSubdomains="false">192.168.0.200</domain>
+        <domain includeSubdomains="false">100.90.40.114</domain>
     </domain-config>
 </network-security-config>
