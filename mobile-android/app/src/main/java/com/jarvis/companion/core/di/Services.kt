@@ -5,6 +5,7 @@ import com.jarvis.companion.data.auth.AuthRepository
 import com.jarvis.companion.data.network.HttpClientFactory
 import com.jarvis.companion.data.network.JarvisApi
 import com.jarvis.companion.data.network.PersistentCookieJar
+import com.jarvis.companion.data.network.ServerDiscovery
 import com.jarvis.companion.data.network.StateChannel
 import com.jarvis.companion.data.presence.PresenceReporter
 import com.jarvis.companion.data.settings.SettingsStore
@@ -21,6 +22,7 @@ class Services internal constructor(
     val auth: AuthRepository,
     val channel: StateChannel,
     val presence: PresenceReporter,
+    val discovery: ServerDiscovery,
 ) {
     companion object {
         fun build(context: Context): Services {
@@ -32,7 +34,8 @@ class Services internal constructor(
             val auth = AuthRepository(api, settings, cookies)
             val channel = StateChannel(client, settings)
             val presence = PresenceReporter(app, api, settings)
-            return Services(settings, cookies, api, auth, channel, presence)
+            val discovery = ServerDiscovery(client)
+            return Services(settings, cookies, api, auth, channel, presence, discovery)
         }
     }
 }
