@@ -161,16 +161,22 @@ private fun TelaAcordarPc(
                 escopo.launch {
                     trabalhando = true
                     try {
-                        status = "Enviando pacote mágico (Wake-on-LAN)…"
+                        // 1) Se está na mesma rede, o pacote local resolve rápido.
+                        status = "Pacote mágico na rede local…"
                         WakeOnLan.acordar()
 
-                        // 1) Tenta pc_agent já (PC acordado ou nunca desligou).
+                        // 2) Em paralelo, pede ao relé (frequencygym.tech) pra ESP32
+                        // fazer o mesmo. Funciona quando o celular está fora de casa.
+                        status = "Pedindo pro relé em casa acordar o PC…"
+                        services.rele.acordarRemoto()
+
+                        // 3) Tenta pc_agent agora (PC acordado ou nunca desligou).
                         status = "Pedindo pro PC iniciar o JARVIS…"
                         var r = services.pcAgent.iniciarJarvis()
 
-                        // 2) Se não respondeu, espera o PC subir e tenta de novo.
+                        // 4) Se o pc_agent não responde, espera o PC subir e tenta de novo.
                         var tentativasExtras = 0
-                        while (r == PcAgentClient.Resultado.SemAgente && tentativasExtras < 6) {
+                        while (r == PcAgentClient.Resultado.SemAgente && tentativasExtras < 12) {
                             kotlinx.coroutines.delay(5_000)
                             r = services.pcAgent.iniciarJarvis()
                             tentativasExtras++
@@ -183,8 +189,15 @@ private fun TelaAcordarPc(
                                 kotlinx.coroutines.delay(4_000)
                                 aoReiniciar()
                             }
-                            PcAgentClient.Resultado.SemAgente ->
-                                status = "PC não respondeu. Veja a BIOS/UEFI e Wake-on-LAN."
+                            PcAgentClient.Resultado.SemAgente -> {
+                                // Última checagem: o relé consegue ver o heartbeat?
+                                if (services.rele.pcEstaOnline()) {
+                                    status = "PC vivo (visto pelo relé). Tentando reconectar…"
+                                    aoReiniciar()
+                                } else {
+                                    status = "PC não acordou. Veja BIOS/UEFI/WoL ou se a ESP32 está on."
+                                }
+                            }
                             PcAgentClient.Resultado.SemToken ->
                                 status = "Token do agente não configurado no app."
                             else -> status = "O agente recusou o comando."

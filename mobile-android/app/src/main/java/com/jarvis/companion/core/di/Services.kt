@@ -7,6 +7,7 @@ import com.jarvis.companion.BuildConfig
 import com.jarvis.companion.data.network.JarvisApi
 import com.jarvis.companion.data.network.PcAgentClient
 import com.jarvis.companion.data.network.PersistentCookieJar
+import com.jarvis.companion.data.network.RelayClient
 import com.jarvis.companion.data.network.ServerDiscovery
 import com.jarvis.companion.data.network.StateChannel
 import com.jarvis.companion.data.voz.VozMovel
@@ -28,6 +29,7 @@ class Services internal constructor(
     val discovery: ServerDiscovery,
     val pcAgent: PcAgentClient,
     val voz: VozMovel,
+    val rele: RelayClient,
 ) {
     companion object {
         fun build(context: Context): Services {
@@ -47,7 +49,8 @@ class Services internal constructor(
             val discovery = ServerDiscovery(client)
             val pcAgent = PcAgentClient(client, settings)
             val voz = VozMovel(app)
-            return Services(settings, cookies, api, auth, channel, presence, discovery, pcAgent, voz)
+            val rele = RelayClient(client)
+            return Services(settings, cookies, api, auth, channel, presence, discovery, pcAgent, voz, rele)
         }
     }
 }

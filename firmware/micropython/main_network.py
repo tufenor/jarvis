@@ -405,8 +405,19 @@ try:
 except ImportError:
     pass
 
+try:
+    import jarvis_relay
+except Exception as exc:
+    jarvis_relay = None
+    print("RELE: modulo indisponivel", exc)
+
 while True:
     atender(server, ip, conectado)
+    if jarvis_relay is not None and conectado:
+        try:
+            jarvis_relay.tick(network.WLAN(network.STA_IF), MAC_DO_PC, REDE_BROADCAST)
+        except Exception as exc:
+            print("RELE: erro no tick", exc)
 
     if not led_manual and time.ticks_diff(time.ticks_ms(), ultimo_led) >= 1000:
         led_state = 0 if led_state else 1

@@ -352,6 +352,35 @@ class AgentHandler(BaseHTTPRequestHandler):
         self._reply(status, payload)
 
 
+def _heartbeat_rele(config, parar):
+    """Posta a cada 15 s no rele Hostinger: 'estou vivo'.
+
+    O relay_url e o relay_token vem do config. Sem eles a thread sai na calada.
+    Serve pro app no celular perguntar ao rele (sem Tailscale, sem LAN) se o PC
+    ja subiu, depois do WoL.
+    """
+    url = config.get("relay_url")
+    token = config.get("relay_token")
+    if not url or not token:
+        return
+    try:
+        import urllib.request
+    except ImportError:
+        return
+    while not parar.is_set():
+        try:
+            pedido = urllib.request.Request(
+                url, method="POST",
+                headers={"X-Jarvis-Token": token, "Content-Length": "0"},
+                data=b"",
+            )
+            urllib.request.urlopen(pedido, timeout=10).close()
+        except Exception as exc:
+            # Rele fora do ar nao pode derrubar o pc_agent; segue a vida.
+            print("Heartbeat rele falhou:", exc)
+        parar.wait(15)
+
+
 def serve(config):
     server = ThreadingHTTPServer(("0.0.0.0", config["port"]), AgentHandler)
     server.daemon_threads = True
@@ -363,11 +392,17 @@ def serve(config):
     print("Agente JARVIS disponível apenas para as redes configuradas:",
           ", ".join(map(str, redes)), "porta", config["port"])
     print("Health check: http://<IP-do-PC>:%d/health" % config["port"])
+    parar_heartbeat = threading.Event()
+    threading.Thread(
+        target=_heartbeat_rele, args=(config, parar_heartbeat),
+        name="heartbeat-rele", daemon=True,
+    ).start()
     try:
         server.serve_forever()
     except KeyboardInterrupt:
         print("\nAgente encerrado.")
     finally:
+        parar_heartbeat.set()
         server.server_close()
 
 
