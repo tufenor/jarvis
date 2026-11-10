@@ -1239,3 +1239,16 @@ lista), headset USB. O Intelbras funciona, mas por ser câmera a qualidade
 - Ainda é necessário testar com uma URL pública autorizada; a atualização do
   yt-dlp reduz a causa observada, mas não garante acesso a perfis privados,
   CAPTCHA, DRM ou extratores que mudem novamente.
+
+## 2026-11-10 — Pré-visualização e seleção de vídeos
+
+- O fluxo anterior baixava a coleção diretamente, sem mostrar os itens. Isso
+  foi alterado: `Analisar vídeos` usa a saída JSON plana do yt-dlp e exibe os
+  vídeos encontrados com caixas de seleção.
+- Adicionados `Selecionar todos`, `Limpar` e `Baixar selecionados (N)`. Cada
+  item selecionado é baixado individualmente, mantendo retomada, histórico e
+  conversão para MP4.
+- O teclado agora fecha ao iniciar análise, a janela usa `adjustResize` e o
+  status aparece em um cartão visível, evitando que o teclado cubra o erro.
+- Build e instalação verificados no A53; `MainActivity` abriu sem `FATAL
+  EXCEPTION`. Falta apenas validação funcional com uma URL pública autorizada.

@@ -30,6 +30,8 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.platform.LocalFocusManager
+import androidx.compose.ui.platform.LocalSoftwareKeyboardController
 import androidx.lifecycle.lifecycleScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
@@ -41,6 +43,10 @@ import com.yausername.ffmpeg.FFmpeg
 import com.yausername.youtubedl_android.mapper.VideoInfo
 import java.io.File
 import androidx.core.content.FileProvider
+import org.json.JSONArray
+import org.json.JSONObject
+
+private data class PreviewItem(val key: String, val title: String, val url: String)
 
 class MainActivity : ComponentActivity() {
     private var incomingUrl: String = ""
@@ -79,7 +85,11 @@ class MainActivity : ComponentActivity() {
         var limit by remember { mutableStateOf("50") }
         var title by remember { mutableStateOf("") }
         var downloading by remember { mutableStateOf(false) }
+        var preview by remember { mutableStateOf(listOf<PreviewItem>()) }
+        var selectedKeys by remember { mutableStateOf(setOf<String>()) }
         val scroll = rememberScrollState()
+        val keyboardController = LocalSoftwareKeyboardController.current
+        val focusManager = LocalFocusManager.current
 
         MaterialTheme(colorScheme = darkColorScheme(
             primary = androidx.compose.ui.graphics.Color(0xFF7BD7D0),
@@ -98,6 +108,8 @@ class MainActivity : ComponentActivity() {
                 OutlinedTextField(value = limit, onValueChange = { value -> if (value.all { it.isDigit() }) limit = value }, modifier = Modifier.fillMaxWidth(), label = { Text("Limite do lote (0 = todos disponíveis)") })
                 Row { Checkbox(checked = rights, onCheckedChange = { rights = it }); Text("Tenho autorização para salvar este conteúdo", modifier = Modifier.padding(top = 12.dp)) }
                 Button(enabled = !downloading, onClick = {
+                    keyboardController?.hide()
+                    focusManager.clearFocus()
                     downloading = true
                     status = "Atualizando o mecanismo yt-dlp..."
                     lifecycleScope.launch(Dispatchers.IO) {
@@ -116,41 +128,98 @@ class MainActivity : ComponentActivity() {
                     }
                 }, modifier = Modifier.fillMaxWidth()) { Text("Atualizar mecanismo de sites") }
                 Button(enabled = url.isNotBlank() && !downloading, onClick = {
+                    keyboardController?.hide()
+                    focusManager.clearFocus()
                     if (!rights) { status = "Confirme a autorização antes de continuar."; return@Button }
-                    downloading = true; status = "Analisando e preparando a fila..."
+                    downloading = true; status = "Analisando a coleção..."; preview = emptyList(); selectedKeys = emptySet()
                     lifecycleScope.launch(Dispatchers.IO) {
                         try {
-                            val info: VideoInfo = YoutubeDL.getInstance().getInfo(url.trim())
-                            title = info.title ?: "Coleção detectada"
                             val batchLimit = limit.toIntOrNull() ?: 50
                             if (batchLimit < 0) throw IllegalArgumentException("O limite deve ser 0 ou maior")
-                            val dir = File(getExternalFilesDir(null), "videos")
-                            dir.mkdirs()
-                            val archive = File(getExternalFilesDir(null), "video-history.txt")
                             val request = YoutubeDLRequest(url.trim())
-                            request.addOption("--yes-playlist")
-                            request.addOption("--continue")
-                            request.addOption("--download-archive", archive.absolutePath)
-                            request.addOption("-f", "bv*+ba/b")
-                            request.addOption("--merge-output-format", "mp4")
+                            request.addOption("--flat-playlist")
+                            request.addOption("--dump-single-json")
+                            request.addOption("--skip-download")
+                            request.addOption("--no-warnings")
                             if (batchLimit > 0) request.addOption("--playlist-end", batchLimit.toString())
-                            request.addOption("-o", "${dir.absolutePath}/%(uploader|sem_autor)s/%(upload_date|sem_data)s - %(title).180B [%(id)s].%(ext)s")
-                            YoutubeDL.getInstance().execute(request, "tufenor-video") { progress, eta, _ ->
-                                runOnUiThread { status = "Baixando: ${progress.toInt()}% · ETA ${eta}s" }
+                            val response = YoutubeDL.getInstance().execute(request, "tufenor-preview")
+                            if (response.exitCode != 0) throw IllegalStateException(response.err.ifBlank { "O site não forneceu uma lista utilizável." })
+                            val root = JSONObject(response.out.trim())
+                            val entries = root.optJSONArray("entries")
+                            val parsed = ArrayList<PreviewItem>()
+                            if (entries != null) {
+                                for (i in 0 until entries.length()) {
+                                    val item = entries.optJSONObject(i) ?: continue
+                                    val id = item.optString("id", "item-$i")
+                                    val itemUrl = item.optString("webpage_url").ifBlank { item.optString("url") }
+                                    if (itemUrl.isNotBlank()) parsed += PreviewItem(id, item.optString("title", id), itemUrl)
+                                }
+                            } else {
+                                val id = root.optString("id", "video")
+                                val itemUrl = root.optString("webpage_url").ifBlank { url.trim() }
+                                parsed += PreviewItem(id, root.optString("title", "Vídeo"), itemUrl)
                             }
-                            withContext(Dispatchers.Main) { status = "Concluído: $dir"; downloading = false }
+                            withContext(Dispatchers.Main) {
+                                title = if (parsed.size == 1) parsed.first().title else "${parsed.size} itens encontrados"
+                                preview = parsed
+                                selectedKeys = parsed.map { it.key }.toSet()
+                                status = if (parsed.isEmpty()) "Nenhum vídeo foi encontrado." else "Selecione os vídeos e toque em Baixar selecionados."
+                                downloading = false
+                            }
                         } catch (e: Exception) {
                             withContext(Dispatchers.Main) { status = "Não foi possível baixar: ${e.message ?: e.javaClass.simpleName}"; downloading = false }
                         }
                     }
-                }) { Text(if (downloading) "Baixando..." else "Analisar e baixar") }
+                }) { Text(if (downloading) "Analisando..." else "Analisar vídeos") }
+                if (preview.isNotEmpty()) {
+                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        Button(onClick = { selectedKeys = preview.map { it.key }.toSet() }) { Text("Selecionar todos") }
+                        Button(onClick = { selectedKeys = emptySet() }) { Text("Limpar") }
+                    }
+                    preview.forEach { item ->
+                        Row(Modifier.fillMaxWidth()) {
+                            Checkbox(checked = item.key in selectedKeys, onCheckedChange = { checked ->
+                                selectedKeys = if (checked) selectedKeys + item.key else selectedKeys - item.key
+                            })
+                            Text(item.title, Modifier.padding(top = 12.dp))
+                        }
+                    }
+                    Button(enabled = selectedKeys.isNotEmpty() && !downloading, onClick = {
+                        keyboardController?.hide(); focusManager.clearFocus(); downloading = true
+                        status = "Preparando ${selectedKeys.size} download(s)..."
+                        lifecycleScope.launch(Dispatchers.IO) {
+                            try {
+                                val dir = File(getExternalFilesDir(null), "videos"); dir.mkdirs()
+                                val archive = File(getExternalFilesDir(null), "video-history.txt")
+                                val itens = preview.filter { it.key in selectedKeys }
+                                itens.forEachIndexed { index, item ->
+                                    val request = YoutubeDLRequest(item.url)
+                                    request.addOption("--continue")
+                                    request.addOption("--no-warnings")
+                                    request.addOption("--download-archive", archive.absolutePath)
+                                    request.addOption("-f", "bv*+ba/b")
+                                    request.addOption("--merge-output-format", "mp4")
+                                    request.addOption("-o", "${dir.absolutePath}/%(uploader|sem_autor)s/%(upload_date|sem_data)s - %(title).180B [%(id)s].%(ext)s")
+                                    YoutubeDL.getInstance().execute(request, "tufenor-video-$index") { progress, eta, _ ->
+                                        runOnUiThread { status = "${index + 1}/${itens.size}: ${progress.toInt()}% · ETA ${eta}s" }
+                                    }
+                                }
+                                withContext(Dispatchers.Main) { status = "Concluído: ${itens.size} vídeo(s) em $dir"; downloading = false }
+                            } catch (e: Exception) {
+                                withContext(Dispatchers.Main) { status = "Não foi possível baixar: ${e.message ?: e.javaClass.simpleName}"; downloading = false }
+                            }
+                        }
+                    }, modifier = Modifier.fillMaxWidth()) { Text("Baixar selecionados (${selectedKeys.size})") }
+                }
                 Button(onClick = { currentCaption = caption; chooseVideo.launch("video/*") }, modifier = Modifier.fillMaxWidth()) {
                     Text("Escolher vídeo e publicar")
                 }
                 Text("O Android abrirá o aplicativo da rede social. Você revisa a legenda e confirma a publicação por lá.", color = androidx.compose.ui.graphics.Color(0xFF88949B))
                 if (title.isNotBlank()) Card(Modifier.fillMaxWidth()) { Text(title, Modifier.padding(16.dp)) }
                 Spacer(Modifier.height(8.dp))
-                Text(status, color = androidx.compose.ui.graphics.Color(0xFFB9C4CA))
+                Card(Modifier.fillMaxWidth()) {
+                    Text(status, Modifier.padding(16.dp), color = androidx.compose.ui.graphics.Color(0xFFEEF2F3))
+                }
                 Text("O app baixa a melhor combinação disponível. Perfil inteiro depende de a plataforma fornecer uma lista pública.", color = androidx.compose.ui.graphics.Color(0xFF88949B))
             }
         }
