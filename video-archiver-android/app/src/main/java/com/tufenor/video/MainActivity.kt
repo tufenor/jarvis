@@ -97,6 +97,24 @@ class MainActivity : ComponentActivity() {
                 OutlinedTextField(value = caption, onValueChange = { caption = it; currentCaption = it }, modifier = Modifier.fillMaxWidth(), label = { Text("Legenda para publicar") }, minLines = 3)
                 OutlinedTextField(value = limit, onValueChange = { value -> if (value.all { it.isDigit() }) limit = value }, modifier = Modifier.fillMaxWidth(), label = { Text("Limite do lote (0 = todos disponíveis)") })
                 Row { Checkbox(checked = rights, onCheckedChange = { rights = it }); Text("Tenho autorização para salvar este conteúdo", modifier = Modifier.padding(top = 12.dp)) }
+                Button(enabled = !downloading, onClick = {
+                    downloading = true
+                    status = "Atualizando o mecanismo yt-dlp..."
+                    lifecycleScope.launch(Dispatchers.IO) {
+                        try {
+                            YoutubeDL.getInstance().updateYoutubeDL(this@MainActivity, YoutubeDL.UpdateChannel.STABLE)
+                            withContext(Dispatchers.Main) {
+                                status = "Mecanismo atualizado. Tente o download novamente."
+                                downloading = false
+                            }
+                        } catch (e: Exception) {
+                            withContext(Dispatchers.Main) {
+                                status = "Não foi possível atualizar o mecanismo: ${e.message ?: e.javaClass.simpleName}"
+                                downloading = false
+                            }
+                        }
+                    }
+                }, modifier = Modifier.fillMaxWidth()) { Text("Atualizar mecanismo de sites") }
                 Button(enabled = url.isNotBlank() && !downloading, onClick = {
                     if (!rights) { status = "Confirme a autorização antes de continuar."; return@Button }
                     downloading = true; status = "Analisando e preparando a fila..."

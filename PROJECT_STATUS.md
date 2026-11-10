@@ -1223,3 +1223,19 @@ lista), headset USB. O Intelbras funciona, mas por ser câmera a qualidade
 - Limitações atuais: ainda não existe uma lista visual com caixas de seleção
   por item de um perfil; o lote é controlado pelo extrator. Downloads reais
   dependem de URL pública/autorizada e não foram simulados com credenciais.
+
+## 2026-11-10 — Correção do mecanismo yt-dlp no Tufenor Video
+
+- Diagnóstico confirmado pela tela do A53: o binário embutido era
+  `yt-dlp 2025.11.12`, estava mais de 90 dias desatualizado e o extrator do
+  site aparecia como quebrado.
+- A biblioteca `youtubedl-android` já fornece atualização do binário; foi
+  adicionado o botão `Atualizar mecanismo de sites`, usando o canal estável,
+  sem shell, root ou instalação de pacote externo.
+- Versão Android elevada para `0.2.0` (`versionCode=2`). Build concluído e APK
+  reinstalado no `SM-A536E`.
+- Validação no aparelho: a interface exibiu `Mecanismo atualizado. Tente o
+  download novamente.` e não houve exceção fatal no logcat.
+- Ainda é necessário testar com uma URL pública autorizada; a atualização do
+  yt-dlp reduz a causa observada, mas não garante acesso a perfis privados,
+  CAPTCHA, DRM ou extratores que mudem novamente.
