@@ -1202,3 +1202,24 @@ lista), headset USB. O Intelbras funciona, mas por ser câmera a qualidade
   `%LOCALAPPDATA%\Packages\OpenAI.Codex_2p2nqsd0c76g0\LocalCache\Local\Android\Sdk`.
   AGP 8.13.2 / Gradle 8.13 / compileSdk 36 / targetSdk 36 / minSdk 23.
   Toolchain do app pede Java 17; o Gradle resolve via auto-provisioning.
+
+## 2026-11-10 — Tufenor Video Android: atualização e instalação no A53
+
+- Projeto Android criado em `C:\JARVIS\video-archiver-android`, separado do
+  fork Open Camera, com pacote `com.tufenor.video`.
+- Integração local com `youtubedl-android` e FFmpeg para links públicos e
+  coleções/playlists quando o extrator conseguir acessá-los. O app mantém
+  histórico local, continua downloads interrompidos e permite limite de lote:
+  `50` por padrão ou `0` para todos os itens disponíveis.
+- O fluxo de publicação usa o compartilhamento seguro do Android: o usuário
+  escolhe um vídeo, informa a legenda e confirma no aplicativo da rede social.
+  Não há armazenamento de senhas nem publicação direta por API nesta versão.
+- O ZIP Windows `FrequencyDownloader_Windows.zip` foi revisado sem executar o
+  instalador automático; os 10 testes unittest fornecidos passaram (`OK`).
+- Build Android validado com Gradle e JDK 17. APK debug gerado em
+  `video-archiver-android/app/build/outputs/apk/debug/app-debug.apk`.
+- APK instalado por ADB no Samsung SM-A536E. `MainActivity` abriu e a leitura
+  do logcat não encontrou `FATAL EXCEPTION` do pacote.
+- Limitações atuais: ainda não existe uma lista visual com caixas de seleção
+  por item de um perfil; o lote é controlado pelo extrator. Downloads reais
+  dependem de URL pública/autorizada e não foram simulados com credenciais.
