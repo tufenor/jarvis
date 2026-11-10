@@ -45,6 +45,7 @@ import java.io.File
 import androidx.core.content.FileProvider
 import org.json.JSONArray
 import org.json.JSONObject
+import android.widget.Toast
 
 private data class PreviewItem(val key: String, val title: String, val url: String)
 
@@ -70,6 +71,20 @@ private fun explainDownloadError(message: String, url: String): String {
 
 class MainActivity : ComponentActivity() {
     private var incomingUrl: String = ""
+    private val cookiesImported = mutableStateOf(false)
+    private val chooseCookies = registerForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
+        if (uri == null) return@registerForActivityResult
+        try {
+            val target = File(filesDir, "instagram-cookies.txt")
+            contentResolver.openInputStream(uri)?.use { input ->
+                target.outputStream().use { output -> input.copyTo(output) }
+            } ?: throw IllegalStateException("Não foi possível ler o arquivo selecionado.")
+            cookiesImported.value = true
+            Toast.makeText(this, "Sessão importada somente neste aparelho.", Toast.LENGTH_LONG).show()
+        } catch (e: Exception) {
+            Toast.makeText(this, "Falha ao importar cookies: ${e.message ?: "arquivo inválido"}", Toast.LENGTH_LONG).show()
+        }
+    }
     private val chooseVideo = registerForActivityResult(ActivityResultContracts.GetContent()) { uri ->
         if (uri != null) shareVideo(uri, currentCaption)
     }
@@ -82,7 +97,18 @@ class MainActivity : ComponentActivity() {
             YoutubeDL.getInstance().init(this)
             FFmpeg.getInstance().init(this)
         } catch (_: YoutubeDLException) { }
+        cookiesImported.value = File(filesDir, "instagram-cookies.txt").isFile
         setContent { VideoApp(initialUrl = incomingUrl) }
+    }
+
+    private fun addCookies(request: YoutubeDLRequest) {
+        val cookies = File(filesDir, "instagram-cookies.txt")
+        if (cookies.isFile && cookies.length() > 0) request.addOption("--cookies", cookies.absolutePath)
+    }
+
+    private fun removeCookies() {
+        File(filesDir, "instagram-cookies.txt").delete()
+        cookiesImported.value = false
     }
 
     private fun shareVideo(uri: Uri, caption: String) {
@@ -127,6 +153,15 @@ class MainActivity : ComponentActivity() {
                 OutlinedTextField(value = caption, onValueChange = { caption = it; currentCaption = it }, modifier = Modifier.fillMaxWidth(), label = { Text("Legenda para publicar") }, minLines = 3)
                 OutlinedTextField(value = limit, onValueChange = { value -> if (value.all { it.isDigit() }) limit = value }, modifier = Modifier.fillMaxWidth(), label = { Text("Limite do lote (0 = todos disponíveis)") })
                 Row { Checkbox(checked = rights, onCheckedChange = { rights = it }); Text("Tenho autorização para salvar este conteúdo", modifier = Modifier.padding(top = 12.dp)) }
+                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Button(onClick = { chooseCookies.launch(arrayOf("text/*", "application/octet-stream")) }) {
+                        Text(if (cookiesImported.value) "Cookies importados" else "Importar cookies")
+                    }
+                    if (cookiesImported.value) {
+                        Button(onClick = { removeCookies(); status = "Sessão local removida." }) { Text("Remover sessão") }
+                    }
+                }
+                Text("Cookies ficam somente no armazenamento privado deste app e servem para conteúdo que exige seu login.", color = androidx.compose.ui.graphics.Color(0xFF88949B))
                 Button(enabled = !downloading, onClick = {
                     keyboardController?.hide()
                     focusManager.clearFocus()
@@ -158,6 +193,7 @@ class MainActivity : ComponentActivity() {
                             if (batchLimit < 0) throw IllegalArgumentException("O limite deve ser 0 ou maior")
                             val cleanUrl = normalizeInput(url)
                             val request = YoutubeDLRequest(cleanUrl)
+                            addCookies(request)
                             request.addOption("--flat-playlist")
                             request.addOption("--dump-single-json")
                             request.addOption("--skip-download")
@@ -215,6 +251,7 @@ class MainActivity : ComponentActivity() {
                                 val itens = preview.filter { it.key in selectedKeys }
                                 itens.forEachIndexed { index, item ->
                                     val request = YoutubeDLRequest(item.url)
+                                    addCookies(request)
                                     request.addOption("--continue")
                                     request.addOption("--no-warnings")
                                     request.addOption("--download-archive", archive.absolutePath)

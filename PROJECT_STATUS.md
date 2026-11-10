@@ -1264,3 +1264,16 @@ lista), headset USB. O Intelbras funciona, mas por ser câmera a qualidade
   CAPTCHA, limitação de taxa ou a quebra atual do extrator de perfis não são
   contornados pelo aplicativo.
 - Build e reinstalação confirmados no A53; nenhuma exceção fatal encontrada.
+
+## 2026-11-10 — Importação local de cookies autorizados
+
+- Adicionado seletor de arquivo para importar um `cookies.txt` Netscape
+  exportado pelo próprio usuário. O arquivo é copiado para o armazenamento
+  privado do app e usado somente localmente com `--cookies`.
+- Nenhum conteúdo do arquivo é impresso, compartilhado, enviado para servidor
+  ou incluído no diagnóstico. O botão `Remover sessão` apaga a cópia local.
+- A sessão importada é aplicada tanto à análise/listagem quanto ao download
+  dos itens selecionados.
+- Build e reinstalação validados no A53; `MainActivity` abriu sem exceção.
+- Não foi possível provar o acesso ao perfil sem um arquivo de cookies
+  autorizado e sem executar um download real do perfil.
