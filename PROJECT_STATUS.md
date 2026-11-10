@@ -1290,6 +1290,21 @@ lista), headset USB. O Intelbras funciona, mas por ser câmera a qualidade
 - Validação no A53: o fluxo retornou para `MainActivity` e exibiu `Instagram
   conectado`; nenhuma exceção fatal foi registrada.
 
+## 2026-11-10 — Leitor autenticado para perfis Instagram
+
+- O teste em vídeo confirmou que o login estava conectado, mas `Analisar
+  vídeos` ainda enviava perfil do Instagram ao extrator de perfil do yt-dlp,
+  que retornava `Unable to extract data`.
+- Criada `InstagramProfileActivity`: abre o perfil autenticado no WebView,
+  rola a página e coleta até o limite configurado de links `/reel/`, `/p/` e
+  `/tv/`. Os links retornam à tela principal como itens selecionáveis e cada
+  vídeo é baixado individualmente pelo yt-dlp.
+- Links diretos continuam no caminho original. O leitor não tenta ultrapassar
+  login, CAPTCHA, perfil privado sem acesso ou bloqueios da plataforma.
+- Build, instalação e abertura validados no A53; nenhum `FATAL EXCEPTION`.
+- Pendente: teste funcional com o perfil autenticado do usuário, pois não é
+  correto simular ou registrar a sessão pessoal no ambiente de desenvolvimento.
+
 ## 2026-11-10 — Importação local de cookies autorizados
 
 - Adicionado seletor de arquivo para importar um `cookies.txt` Netscape

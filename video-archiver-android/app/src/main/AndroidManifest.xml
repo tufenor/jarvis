@@ -29,5 +29,6 @@
             </intent-filter>
         </activity>
         <activity android:name=".InstagramLoginActivity" android:screenOrientation="portrait" android:exported="false" />
+        <activity android:name=".InstagramProfileActivity" android:screenOrientation="portrait" android:exported="false" />
     </application>
 </manifest>

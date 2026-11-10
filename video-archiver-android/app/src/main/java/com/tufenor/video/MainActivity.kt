@@ -25,6 +25,7 @@ import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.darkColorScheme
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
@@ -70,11 +71,22 @@ private fun explainDownloadError(message: String, url: String): String {
     return message
 }
 
+private fun isInstagramProfile(url: String): Boolean {
+    val parsed = Uri.parse(url)
+    val host = parsed.host.orEmpty().lowercase()
+    val parts = parsed.pathSegments.filter { it.isNotBlank() }
+    return host.endsWith("instagram.com") && parts.size == 1 && parts[0] !in setOf("accounts", "explore", "direct")
+}
+
 class MainActivity : ComponentActivity() {
     private var incomingUrl: String = ""
     private val cookiesImported = mutableStateOf(false)
     private val loginInstagram = registerForActivityResult(ActivityResultContracts.StartActivityForResult()) {
         cookiesImported.value = File(filesDir, "instagram-cookies.txt").isFile
+    }
+    private val profileUrls = mutableStateOf(listOf<String>())
+    private val profileScan = registerForActivityResult(ActivityResultContracts.StartActivityForResult()) { result ->
+        profileUrls.value = result.data?.getStringArrayListExtra("urls").orEmpty()
     }
     private val chooseCookies = registerForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
         if (uri == null) return@registerForActivityResult
@@ -144,9 +156,19 @@ class MainActivity : ComponentActivity() {
         var downloading by remember { mutableStateOf(false) }
         var preview by remember { mutableStateOf(listOf<PreviewItem>()) }
         var selectedKeys by remember { mutableStateOf(setOf<String>()) }
+        val collectedProfileUrls by profileUrls
         val scroll = rememberScrollState()
         val keyboardController = LocalSoftwareKeyboardController.current
         val focusManager = LocalFocusManager.current
+
+        LaunchedEffect(collectedProfileUrls) {
+            if (collectedProfileUrls.isNotEmpty()) {
+                preview = collectedProfileUrls.mapIndexed { index, item -> PreviewItem(item, "Vídeo ${index + 1}", item) }
+                selectedKeys = preview.map { it.key }.toSet()
+                title = "${preview.size} vídeos encontrados no perfil"
+                status = "Selecione os vídeos e toque em Baixar selecionados."
+            }
+        }
 
         MaterialTheme(colorScheme = darkColorScheme(
             primary = androidx.compose.ui.graphics.Color(0xFF7BD7D0),
@@ -201,11 +223,20 @@ class MainActivity : ComponentActivity() {
                     focusManager.clearFocus()
                     if (!rights) { status = "Confirme a autorização antes de continuar."; return@Button }
                     downloading = true; status = "Analisando a coleção..."; preview = emptyList(); selectedKeys = emptySet()
+                    val cleanUrl = normalizeInput(url)
+                    if (isInstagramProfile(cleanUrl)) {
+                        downloading = false
+                        status = "Lendo o perfil autenticado..."
+                        profileScan.launch(Intent(this@MainActivity, InstagramProfileActivity::class.java).apply {
+                            putExtra("url", cleanUrl)
+                            putExtra("limit", limit.toIntOrNull()?.coerceAtLeast(1) ?: 50)
+                        })
+                        return@Button
+                    }
                     lifecycleScope.launch(Dispatchers.IO) {
                         try {
                             val batchLimit = limit.toIntOrNull() ?: 50
                             if (batchLimit < 0) throw IllegalArgumentException("O limite deve ser 0 ou maior")
-                            val cleanUrl = normalizeInput(url)
                             val request = YoutubeDLRequest(cleanUrl)
                             addCookies(request)
                             request.addOption("--flat-playlist")
