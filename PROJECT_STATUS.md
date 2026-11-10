@@ -1277,3 +1277,12 @@ lista), headset USB. O Intelbras funciona, mas por ser câmera a qualidade
 - Build e reinstalação validados no A53; `MainActivity` abriu sem exceção.
 - Não foi possível provar o acesso ao perfil sem um arquivo de cookies
   autorizado e sem executar um download real do perfil.
+
+## 2026-11-10 — Validação do arquivo de cookies
+
+- As imagens mostraram que o usuário estava escolhendo dumps XML do Android
+  (`window.xml`, `diag-color.xml`, `main-color.xml`), não um arquivo de sessão.
+- O importador agora valida o cabeçalho Netscape (`# Netscape HTTP Cookie File`
+  ou `# HTTP Cookie File`) antes de copiar o arquivo. XML e arquivos inválidos
+  são rejeitados sem substituir uma sessão válida.
+- Build e reinstalação confirmados no A53; nenhuma exceção fatal encontrada.

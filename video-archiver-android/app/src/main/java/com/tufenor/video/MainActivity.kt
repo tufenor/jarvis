@@ -76,9 +76,14 @@ class MainActivity : ComponentActivity() {
         if (uri == null) return@registerForActivityResult
         try {
             val target = File(filesDir, "instagram-cookies.txt")
-            contentResolver.openInputStream(uri)?.use { input ->
-                target.outputStream().use { output -> input.copyTo(output) }
-            } ?: throw IllegalStateException("Não foi possível ler o arquivo selecionado.")
+            val bytes = contentResolver.openInputStream(uri)?.use { input -> input.readBytes() }
+                ?: throw IllegalStateException("Não foi possível ler o arquivo selecionado.")
+            if (bytes.size > 10 * 1024 * 1024) throw IllegalArgumentException("Arquivo muito grande.")
+            val header = bytes.toString(Charsets.UTF_8).take(4096)
+            if (!header.contains("# Netscape HTTP Cookie File") && !header.contains("# HTTP Cookie File")) {
+                throw IllegalArgumentException("Selecione um cookies.txt Netscape. Arquivos XML do Android não servem para login.")
+            }
+            target.writeBytes(bytes)
             cookiesImported.value = true
             Toast.makeText(this, "Sessão importada somente neste aparelho.", Toast.LENGTH_LONG).show()
         } catch (e: Exception) {
