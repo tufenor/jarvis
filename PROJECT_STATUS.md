@@ -1280,6 +1280,16 @@ lista), headset USB. O Intelbras funciona, mas por ser câmera a qualidade
 - Build, instalação e abertura no A53 confirmados sem exceção fatal. A
   extração real ainda depende da resposta atual do Instagram ao login.
 
+## 2026-11-10 — Retorno automático do login Instagram
+
+- A gravação mostrou que o botão de conclusão ficava quase invisível no rodapé
+  do WebView e o usuário não retornava ao app.
+- O login agora apresenta instrução e botão destacado no topo, detecta a sessão
+  após o carregamento e retorna automaticamente para a tela principal quando
+  `sessionid` ou `ds_user_id` estão disponíveis.
+- Validação no A53: o fluxo retornou para `MainActivity` e exibiu `Instagram
+  conectado`; nenhuma exceção fatal foi registrada.
+
 ## 2026-11-10 — Importação local de cookies autorizados
 
 - Adicionado seletor de arquivo para importar um `cookies.txt` Netscape
