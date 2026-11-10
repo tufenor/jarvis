@@ -1252,3 +1252,15 @@ lista), headset USB. O Intelbras funciona, mas por ser câmera a qualidade
   status aparece em um cartão visível, evitando que o teclado cubra o erro.
 - Build e instalação verificados no A53; `MainActivity` abriu sem `FATAL
   EXCEPTION`. Falta apenas validação funcional com uma URL pública autorizada.
+
+## 2026-11-10 — Normalização de links do Instagram
+
+- A captura do A53 mostrou o erro real `[instagram:user] ... Unable to extract
+  data` após um link de perfil com parâmetro `?obrf=...`.
+- O app agora remove query string e fragmento de links do Instagram antes da
+  análise, preservando o caminho público do perfil ou da publicação.
+- A mensagem para falha de perfil foi tornada explícita: link direto de Reel ou
+  vídeo público pode funcionar, mas perfil privado, exigência de login,
+  CAPTCHA, limitação de taxa ou a quebra atual do extrator de perfis não são
+  contornados pelo aplicativo.
+- Build e reinstalação confirmados no A53; nenhuma exceção fatal encontrada.

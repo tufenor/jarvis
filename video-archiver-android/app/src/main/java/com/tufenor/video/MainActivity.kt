@@ -48,6 +48,26 @@ import org.json.JSONObject
 
 private data class PreviewItem(val key: String, val title: String, val url: String)
 
+private fun normalizeInput(raw: String): String {
+    val value = raw.trim()
+    return try {
+        val parsed = Uri.parse(value)
+        if (parsed.host?.contains("instagram.com", ignoreCase = true) == true) {
+            parsed.buildUpon().clearQuery().fragment(null).build().toString()
+        } else value
+    } catch (_: Exception) {
+        value
+    }
+}
+
+private fun explainDownloadError(message: String, url: String): String {
+    if (url.contains("instagram.com", ignoreCase = true) &&
+        message.contains("Unable to extract data", ignoreCase = true)) {
+        return "O Instagram bloqueou a leitura deste perfil. O extrator atual do yt-dlp também registra falha em perfis públicos. Tente um link direto de Reel/vídeo público; perfil privado ou lista de perfil pode exigir login e não é garantido."
+    }
+    return message
+}
+
 class MainActivity : ComponentActivity() {
     private var incomingUrl: String = ""
     private val chooseVideo = registerForActivityResult(ActivityResultContracts.GetContent()) { uri ->
@@ -136,7 +156,8 @@ class MainActivity : ComponentActivity() {
                         try {
                             val batchLimit = limit.toIntOrNull() ?: 50
                             if (batchLimit < 0) throw IllegalArgumentException("O limite deve ser 0 ou maior")
-                            val request = YoutubeDLRequest(url.trim())
+                            val cleanUrl = normalizeInput(url)
+                            val request = YoutubeDLRequest(cleanUrl)
                             request.addOption("--flat-playlist")
                             request.addOption("--dump-single-json")
                             request.addOption("--skip-download")
@@ -156,7 +177,7 @@ class MainActivity : ComponentActivity() {
                                 }
                             } else {
                                 val id = root.optString("id", "video")
-                                val itemUrl = root.optString("webpage_url").ifBlank { url.trim() }
+                                val itemUrl = root.optString("webpage_url").ifBlank { cleanUrl }
                                 parsed += PreviewItem(id, root.optString("title", "Vídeo"), itemUrl)
                             }
                             withContext(Dispatchers.Main) {
@@ -167,7 +188,7 @@ class MainActivity : ComponentActivity() {
                                 downloading = false
                             }
                         } catch (e: Exception) {
-                            withContext(Dispatchers.Main) { status = "Não foi possível baixar: ${e.message ?: e.javaClass.simpleName}"; downloading = false }
+                            withContext(Dispatchers.Main) { status = explainDownloadError(e.message ?: e.javaClass.simpleName, normalizeInput(url)); downloading = false }
                         }
                     }
                 }) { Text(if (downloading) "Analisando..." else "Analisar vídeos") }
