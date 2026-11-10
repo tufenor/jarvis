@@ -46,6 +46,7 @@ import androidx.core.content.FileProvider
 import org.json.JSONArray
 import org.json.JSONObject
 import android.widget.Toast
+import android.webkit.CookieManager
 
 private data class PreviewItem(val key: String, val title: String, val url: String)
 
@@ -72,6 +73,9 @@ private fun explainDownloadError(message: String, url: String): String {
 class MainActivity : ComponentActivity() {
     private var incomingUrl: String = ""
     private val cookiesImported = mutableStateOf(false)
+    private val loginInstagram = registerForActivityResult(ActivityResultContracts.StartActivityForResult()) {
+        cookiesImported.value = File(filesDir, "instagram-cookies.txt").isFile
+    }
     private val chooseCookies = registerForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
         if (uri == null) return@registerForActivityResult
         try {
@@ -113,6 +117,8 @@ class MainActivity : ComponentActivity() {
 
     private fun removeCookies() {
         File(filesDir, "instagram-cookies.txt").delete()
+        CookieManager.getInstance().removeAllCookies(null)
+        CookieManager.getInstance().flush()
         cookiesImported.value = false
     }
 
@@ -159,14 +165,17 @@ class MainActivity : ComponentActivity() {
                 OutlinedTextField(value = limit, onValueChange = { value -> if (value.all { it.isDigit() }) limit = value }, modifier = Modifier.fillMaxWidth(), label = { Text("Limite do lote (0 = todos disponíveis)") })
                 Row { Checkbox(checked = rights, onCheckedChange = { rights = it }); Text("Tenho autorização para salvar este conteúdo", modifier = Modifier.padding(top = 12.dp)) }
                 Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    Button(onClick = { chooseCookies.launch(arrayOf("text/*", "application/octet-stream")) }) {
-                        Text(if (cookiesImported.value) "Cookies importados" else "Importar cookies")
+                    Button(onClick = { loginInstagram.launch(Intent(this@MainActivity, InstagramLoginActivity::class.java)) }) {
+                        Text(if (cookiesImported.value) "Instagram conectado" else "Entrar no Instagram")
                     }
                     if (cookiesImported.value) {
                         Button(onClick = { removeCookies(); status = "Sessão local removida." }) { Text("Remover sessão") }
                     }
                 }
-                Text("Cookies ficam somente no armazenamento privado deste app e servem para conteúdo que exige seu login.", color = androidx.compose.ui.graphics.Color(0xFF88949B))
+                androidx.compose.material3.TextButton(onClick = { chooseCookies.launch(arrayOf("text/*", "application/octet-stream")) }) {
+                    Text("Importar cookies.txt manualmente (avançado)")
+                }
+                Text("Entre uma vez no Instagram; depois cole apenas o URL. A sessão fica somente neste aparelho.", color = androidx.compose.ui.graphics.Color(0xFF88949B))
                 Button(enabled = !downloading, onClick = {
                     keyboardController?.hide()
                     focusManager.clearFocus()

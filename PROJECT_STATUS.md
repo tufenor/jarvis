@@ -1265,6 +1265,21 @@ lista), headset USB. O Intelbras funciona, mas por ser câmera a qualidade
   contornados pelo aplicativo.
 - Build e reinstalação confirmados no A53; nenhuma exceção fatal encontrada.
 
+## 2026-11-10 — Fluxo simples com login único no Instagram
+
+- O caminho principal deixou de exigir exportação manual de cookies. Foi criada
+  uma tela interna de login do Instagram com o botão `Concluir login e salvar
+  neste aparelho`.
+- Depois do primeiro login, o usuário pode colar somente o URL; a sessão local
+  é convertida para o formato usado pelo yt-dlp e aplicada à análise e ao
+  download.
+- O armazenamento permanece local, sem envio de credenciais ou cookies. O
+  botão `Remover sessão` apaga o arquivo e limpa os cookies do WebView.
+- A importação manual continua disponível como opção avançada e valida o
+  formato antes de aceitar o arquivo.
+- Build, instalação e abertura no A53 confirmados sem exceção fatal. A
+  extração real ainda depende da resposta atual do Instagram ao login.
+
 ## 2026-11-10 — Importação local de cookies autorizados
 
 - Adicionado seletor de arquivo para importar um `cookies.txt` Netscape
