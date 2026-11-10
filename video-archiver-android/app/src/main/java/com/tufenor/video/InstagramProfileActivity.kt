@@ -69,13 +69,13 @@ class InstagramProfileActivity : Activity() {
               window.scrollBy(0, Math.max(window.innerHeight * 0.85, 500));
               var out = Array.from(document.querySelectorAll('a[href]'))
                 .map(function(a) { return a.href; })
-                .filter(function(h) { return /\/(reel|p|tv)\/[^/]+/.test(h); });
+                .filter(function(h) { return /\/reel\/[^/]+/.test(h); });
               return JSON.stringify(Array.from(new Set(out)));
             })()
         """.trimIndent(), null)
         handler.postDelayed({
             webView.evaluateJavascript("""
-                JSON.stringify(Array.from(new Set(Array.from(document.querySelectorAll('a[href]')).map(function(a){return a.href;}).filter(function(h){return /\/(reel|p|tv)\/[^/]+/.test(h);}))))
+                JSON.stringify(Array.from(new Set(Array.from(document.querySelectorAll('a[href]')).map(function(a){return a.href;}).filter(function(h){return /\/reel\/[^/]+/.test(h);}))))
             """.trimIndent()) { raw -> onLinks(raw) }
         }, 700)
     }

@@ -1344,3 +1344,16 @@ lista), headset USB. O Intelbras funciona, mas por ser câmera a qualidade
   conteúdos do Instagram. Isso confirma uma limitação atual do extrator
   Instagram/yt-dlp para aquele item; não é correto declarar download em lote
   funcional enquanto essa etapa não passar com um Reel que forneça formato.
+
+## 2026-11-10 — Download de Reel validado no A53
+
+- O leitor de perfil passou a listar somente links `/reel/` como vídeos. Posts
+  `/p/` continuam disponíveis quando o usuário cola o link diretamente, mas
+  fotos e carrosséis não entram mais na lista de vídeos.
+- No Samsung SM-A536E, o perfil autenticado retornou 11 Reels; um Reel foi
+  selecionado e baixado com sucesso em MP4.
+- O arquivo foi confirmado em `Android/data/com.tufenor.video/files/videos` e
+  não houve `FATAL EXCEPTION` no logcat.
+- A causa do erro anterior foi confirmada por relatos do próprio yt-dlp:
+  posts de imagem/carrosséis podem terminar em `No video formats found` mesmo
+  com sessão válida. O fluxo de perfil agora evita essa falsa seleção.
