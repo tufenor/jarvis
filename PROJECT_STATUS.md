@@ -1326,3 +1326,21 @@ lista), headset USB. O Intelbras funciona, mas por ser câmera a qualidade
   ou `# HTTP Cookie File`) antes de copiar o arquivo. XML e arquivos inválidos
   são rejeitados sem substituir uma sessão válida.
 - Build e reinstalação confirmados no A53; nenhuma exceção fatal encontrada.
+
+## 2026-11-10 — Teste real do leitor de perfil no Samsung A53
+
+- O teste com o perfil autenticado `promptfy.pro` reproduziu o defeito: o
+  WebView mostrava a grade com 25 publicações, mas o leitor informava zero.
+- A causa foi confirmada no DOM: os links eram relativos e a expressão regular
+  enviada ao JavaScript tinha barras duplicadas, fazendo `evaluateJavascript`
+  retornar `null`. O leitor agora usa `a.href` e uma expressão JavaScript
+  válida, sem gravar cookies ou URLs em log.
+- O A53 passou a retornar 25 itens à tela principal, com seleção individual,
+  `Selecionar todos` e limite de 50. A correção foi compilada, instalada e
+  verificada sem `FATAL EXCEPTION`.
+- Os links coletados também são normalizados para o formato canônico `/p/id/`
+  ou `/reel/id/` antes do download.
+- Um teste de download autorizado ainda retornou `No video formats found` em
+  conteúdos do Instagram. Isso confirma uma limitação atual do extrator
+  Instagram/yt-dlp para aquele item; não é correto declarar download em lote
+  funcional enquanto essa etapa não passar com um Reel que forneça formato.
