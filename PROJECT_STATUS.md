@@ -1365,9 +1365,28 @@ lista), headset USB. O Intelbras funciona, mas por ser câmera a qualidade
   `task_registry.json`.
 - A equipe foi reduzida aos módulos necessários para este incidente: J-J00
   coordenação, J-J01 runtime/backend, J-J02 voz/automação/hardware e J-J03
-  qualidade/segurança/integracão.
+  qualidade/segurança/integração.
 - A primeira rodada é somente leitura. Cada agente precisa devolver evidência,
   testes, limitações e próxima ação; não são permitidos segredos, deploy ou
   ações destrutivas.
 - Diagnóstico paralelo iniciado; ainda não há correção aprovada nem declaração
   de que o JARVIS está funcional.
+
+## 2026-11-15 — Núcleo independente de integrações
+
+- A equipe confirmou que o núcleo não deve depender de `pc_agent`, câmera,
+  localização, Alexa/MQTT ou outros serviços auxiliares. A ESP32 permanece uma
+  integração opcional e independente.
+- `jarvis/servidor.py` agora respeita `placa.ativar` e
+  `agente_energia.ativar`; integrações desligadas não criam vigias nem geram
+  erros recorrentes. Falhas de importação da Alexa/MQTT são registradas como
+  indisponibilidade opcional, sem derrubar a API.
+- A configuração local deixou `agente_energia.ativar=false`; a placa continua
+  habilitada para ser reativada quando o HTTP da ESP32 estiver disponível.
+- Validação: `python -m unittest discover -s tests -q` — **294 testes OK**;
+  smoke test do servidor — `/api/saude` 200 e `/api/diagnostico` 200 sem
+  `pc_agent` escutando na porta 8765.
+- Limitação aberta: a ESP32 responde a ping, mas a porta HTTP 80 não respondeu
+  nesta sessão; isso não impede o núcleo de subir, mas mantém os recursos da
+  placa indisponíveis até o firmware/servidor HTTP voltar.
+

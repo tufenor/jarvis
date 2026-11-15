@@ -242,7 +242,11 @@ def criar_app(config, placa=None, iniciar_vigias=True, cerebro=None, abrir=None,
     bloqueio_acesso = Acesso(ARQUIVO_BLOQUEIO)
     incidentes = Incidentes(PASTA.parent / "dados" / "incidentes.jsonl")
     painel = Painel(nome_cerebro=config["cerebro"]["tipo"], incidentes=incidentes)
-    placa = placa or Placa(config["placa"]["url"], config["placa"]["timeout_s"])
+    cfg_placa = config.get("placa", {})
+    cfg_agente_energia = config.get("agente_energia", {})
+    placa_ativa = bool(cfg_placa.get("ativar", True))
+    agente_energia_ativo = bool(cfg_agente_energia.get("ativar", True))
+    placa = placa or Placa(cfg_placa["url"], cfg_placa["timeout_s"])
     # Token do satélite é separado do login do painel: o celular manda tudo
     # com um cabeçalho em vez de carregar cookie.
     token_satelite = carregar_ou_criar_token(PASTA.parent / "dados" / "satelite_token.txt")
@@ -258,8 +262,14 @@ def criar_app(config, placa=None, iniciar_vigias=True, cerebro=None, abrir=None,
         tarefas = []
         app.state.ponte_alexa = None
         if iniciar_vigias:
-            from .alexa import carregar_ponte
-            app.state.ponte_alexa = carregar_ponte(agente, painel)
+            try:
+                from .alexa import carregar_ponte
+                app.state.ponte_alexa = carregar_ponte(agente, painel)
+            except (ImportError, ModuleNotFoundError, OSError, ValueError, TypeError) as exc:
+                # Alexa/MQTT é integração opcional: uma dependência ausente
+                # nunca pode impedir o núcleo local de iniciar.
+                app.state.ponte_alexa = None
+                painel.registrar("sistema", f"Alexa indisponível (opcional): {type(exc).__name__}")
             if app.state.ponte_alexa:
                 tarefas.append(asyncio.create_task(app.state.ponte_alexa.executar()))
         painel.registrar("sistema", f"JARVIS iniciado — cérebro: {painel.cerebro['nome']}")
@@ -279,11 +289,17 @@ def criar_app(config, placa=None, iniciar_vigias=True, cerebro=None, abrir=None,
                     tarefas.append(asyncio.create_task(
                         vigiar_janela(agente, config.get("janela", {}).get("repouso_apos_s", 60))))
                     tarefas.append(asyncio.create_task(vigiar_economia(agente, config)))
-            tarefas.append(asyncio.create_task(
-                vigiar_placa(painel, placa, config["placa"]["intervalo_s"])))
-            tarefas.append(asyncio.create_task(
-                vigiar_sistema(painel, config["agente_energia"]["url"],
-                               config["agente_energia"]["intervalo_s"])))
+            if placa_ativa:
+                tarefas.append(asyncio.create_task(
+                    vigiar_placa(painel, placa, cfg_placa["intervalo_s"])))
+            else:
+                painel.recursos["placa"] = False
+            if agente_energia_ativo:
+                tarefas.append(asyncio.create_task(
+                    vigiar_sistema(painel, cfg_agente_energia["url"],
+                                   cfg_agente_energia["intervalo_s"])))
+            else:
+                painel.sistema["agente_energia"] = {"online": False, "opcional": True}
             if isinstance(agente, Agente):
                 tarefas.append(asyncio.create_task(vigiar_cerebro(agente, painel)))
         yield

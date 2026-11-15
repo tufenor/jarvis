@@ -2,11 +2,13 @@
   "host": "0.0.0.0",
   "porta": 8080,
   "placa": {
+    "ativar": true,
     "url": "http://192.168.0.7",
     "intervalo_s": 3,
     "timeout_s": 2.5
   },
   "agente_energia": {
+    "ativar": false,
     "url": "http://192.168.0.6:8765",
     "intervalo_s": 10,
     "token": "C:/JARVIS/agente/TOKEN.txt"

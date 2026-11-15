@@ -4,6 +4,10 @@
 
 Descobrir por que o JARVIS não está funcionando, corrigir o menor conjunto de causas e comprovar o resultado sem perder as proteções de voz, ferramentas, rede e hardware.
 
+## Regra de independência
+
+O núcleo do JARVIS deve funcionar sem depender de câmera, localização, `pc_agent`, APIs externas ou módulos auxiliares. A ESP32 conectada é uma integração disponível, não um pré-requisito para abrir o painel, aceitar comandos de texto ou iniciar a voz. Falhas de hardware e rede devem aparecer como estado degradado no diagnóstico, sem derrubar o processo principal.
+
 ## Ordem
 
 1. J-J01 confirma o caminho de inicialização e a saúde do backend.

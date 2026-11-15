@@ -1,7 +1,7 @@
 {
   "team": "jarvis-diagnostico",
   "version": "2026-11-15",
-  "gate": "G0_DIAGNOSTICO_EM_ANDAMENTO",
+  "gate": "G1_CORRECAO_EM_REVISAO",
   "rules": {
     "read_only_first": true,
     "no_secrets_in_chat": true,
@@ -16,7 +16,7 @@
       "scope": "runtime-backend",
       "status": "IN_PROGRESS",
       "acceptance": "entrypoint e causa de falha reproduzidos com saída sanitizada",
-      "evidence": []
+      "evidence": ["servidor em modo seguro: /api/saude 200", "porta 8080 validada"]
     },
     {
       "task_id": "JARVIS-AUDIO-001",
@@ -25,7 +25,7 @@
       "scope": "voz-automacao-hardware",
       "status": "IN_PROGRESS",
       "acceptance": "microfone, TTS, loop de escuta e placa avaliados separadamente",
-      "evidence": []
+      "evidence": ["microfone Intelbras detectado", "ESP32 responde ping; TCP 80 indisponível"]
     },
     {
       "task_id": "JARVIS-QA-001",
@@ -34,7 +34,7 @@
       "scope": "qualidade-seguranca-integracao",
       "status": "IN_PROGRESS",
       "acceptance": "testes, riscos e critérios de aceite independentes registrados",
-      "evidence": []
+      "evidence": ["294 testes unittest OK", "duplicidade de processos identificada e removida"]
     }
   ]
 }
