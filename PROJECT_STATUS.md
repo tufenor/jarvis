@@ -1357,3 +1357,17 @@ lista), headset USB. O Intelbras funciona, mas por ser câmera a qualidade
 - A causa do erro anterior foi confirmada por relatos do próprio yt-dlp:
   posts de imagem/carrosséis podem terminar em `No video formats found` mesmo
   com sessão válida. O fluxo de perfil agora evita essa falsa seleção.
+
+## 2026-11-15 — Equipe de diagnóstico JARVIS
+
+- Criada a estrutura operacional inspirada no projeto P2P em `work/`:
+  `TEAM_CAPABILITY_MATRIX.md`, `TEAM_EXECUTION_BRIEF_2026-11-15.md` e
+  `task_registry.json`.
+- A equipe foi reduzida aos módulos necessários para este incidente: J-J00
+  coordenação, J-J01 runtime/backend, J-J02 voz/automação/hardware e J-J03
+  qualidade/segurança/integracão.
+- A primeira rodada é somente leitura. Cada agente precisa devolver evidência,
+  testes, limitações e próxima ação; não são permitidos segredos, deploy ou
+  ações destrutivas.
+- Diagnóstico paralelo iniciado; ainda não há correção aprovada nem declaração
+  de que o JARVIS está funcional.

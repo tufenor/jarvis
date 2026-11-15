@@ -1,0 +1,40 @@
+{
+  "team": "jarvis-diagnostico",
+  "version": "2026-11-15",
+  "gate": "G0_DIAGNOSTICO_EM_ANDAMENTO",
+  "rules": {
+    "read_only_first": true,
+    "no_secrets_in_chat": true,
+    "no_destructive_actions": true,
+    "independent_review_required": true
+  },
+  "tasks": [
+    {
+      "task_id": "JARVIS-RUNTIME-001",
+      "owner": "J-J01",
+      "reviewer": "J-J03",
+      "scope": "runtime-backend",
+      "status": "IN_PROGRESS",
+      "acceptance": "entrypoint e causa de falha reproduzidos com saída sanitizada",
+      "evidence": []
+    },
+    {
+      "task_id": "JARVIS-AUDIO-001",
+      "owner": "J-J02",
+      "reviewer": "J-J03",
+      "scope": "voz-automacao-hardware",
+      "status": "IN_PROGRESS",
+      "acceptance": "microfone, TTS, loop de escuta e placa avaliados separadamente",
+      "evidence": []
+    },
+    {
+      "task_id": "JARVIS-QA-001",
+      "owner": "J-J03",
+      "reviewer": "J-J00",
+      "scope": "qualidade-seguranca-integracao",
+      "status": "IN_PROGRESS",
+      "acceptance": "testes, riscos e critérios de aceite independentes registrados",
+      "evidence": []
+    }
+  ]
+}
