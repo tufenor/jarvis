@@ -1390,3 +1390,15 @@ lista), headset USB. O Intelbras funciona, mas por ser câmera a qualidade
   nesta sessão; isso não impede o núcleo de subir, mas mantém os recursos da
   placa indisponíveis até o firmware/servidor HTTP voltar.
 
+### Validação final desta rodada
+
+- `GET /api/saude` retornou `{"ok":true}`.
+- `GET /api/diagnostico` confirmou microfone aberto, Whisper pronto em CUDA,
+  VAD pronto e estado de repouso.
+- `POST /api/comando` com comando de hora retornou `{"ok":true}` e registrou
+  resposta em português.
+- O `pc_agent` não foi iniciado (`agente_energia.ativar=false`); o núcleo
+  permaneceu disponível sozinho.
+- O incidente da ESP32 foi preservado: a placa está alcançável, mas o HTTP 80
+  ainda não aceita conexão.
+
