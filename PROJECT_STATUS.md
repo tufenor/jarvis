@@ -1402,3 +1402,16 @@ lista), headset USB. O Intelbras funciona, mas por ser câmera a qualidade
 - O incidente da ESP32 foi preservado: a placa está alcançável, mas o HTTP 80
   ainda não aceita conexão.
 
+### 2026-11-19 — entendimento de voz e persona amigo/mordomo
+
+- Ajustei a conversa padrão para permanecer aberta por 30 segundos depois do
+  primeiro chamado, sem exigir repetir “Jarvis” em cada frase. Isso evita que
+  pedidos seguintes sejam descartados pelo filtro de áudio ambiente.
+- Aumentei o fim de silêncio da segmentação para 1,8 s, preservando pausas
+  naturais antes de enviar a fala ao Whisper.
+- Ampliei as grafias aceitas do chamado (`javis`, `já vis`, `jar vis`, `jarves`,
+  entre outras) e cobri o comportamento com testes.
+- Reforcei no prompt a personalidade de amigo atento e mordomo digital:
+  próximo, prático, discreto e proativo, sem perder confirmações de segurança.
+- Validação: `python -m unittest tests.test_agente tests.test_servidor tests.test_vozes -q` — **127 testes OK**.
+

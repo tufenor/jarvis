@@ -415,6 +415,10 @@ class ChamadoTests(unittest.TestCase):
     def test_conversa_sem_o_nome_nao_e_chamado(self):
         self.assertEqual(separar_chamado("passa o sal por favor"), (False, ""))
 
+    def test_grafias_comuns_do_nome_sao_chamados(self):
+        self.assertEqual(separar_chamado("já vis, abre o YouTube"), (True, "abre o YouTube"))
+        self.assertEqual(separar_chamado("javis que horas são"), (True, "que horas são"))
+
     def test_comandos_de_tela(self):
         casos = {"muda de tela": "outra", "chega pra lá": "outra", "vai pra segunda tela": "segunda",
                  "joga na primeira tela": "primeira", "abre o youtube": None, "qual a temperatura": None}
