@@ -1415,3 +1415,13 @@ lista), headset USB. O Intelbras funciona, mas por ser câmera a qualidade
   próximo, prático, discreto e proativo, sem perder confirmações de segurança.
 - Validação: `python -m unittest tests.test_agente tests.test_servidor tests.test_vozes -q` — **127 testes OK**.
 
+
+
+## 2026-11-20 — Tab 3 SM-T210, ROM e integração MoneyIA
+
+- Identificado por ADB em recovery: hardware `SM-T210/lt02`; sistema presente era LineageOS 14.1 `lt023g`/SM-T211. Um reboot normal voltou ao TWRP.
+- Salvos PIT e backups de KERNEL, SYSTEM e RECOVERY em `C:\Users\tufen\Downloads\SM-T210-restore-20261120`. USER/NVM não foram tocados.
+- Firmware oficial T210XXBNI1/TPA validado; extraídas as imagens de boot e system e conferido o tamanho contra PIT.
+- Samloader e Heimdall detectaram USB/Download Mode, mas falharam na negociação antes de gravar qualquer imagem. Tablet permaneceu em Download Mode; Android ainda não inicia.
+- Aurora, COO/Chefe de Gabinete do MoneyIA, foi consultada na conversa conectada. Recomendou não insistir em flash sem protocolo/driver verificado e não alterar USER/NVM. Jarvis/MoneyIA deve entrar depois como APK/PWA comum para Android 4.4.2, com APIs restritas e aprovações auditadas; rejeitou a implantação do ZIP de ROM devido a riscos de shell, áudio, credenciais e instalador incompleto.
+- Atualizado `docs/revisao-jarvis-os-v4-rom-suite-2026-11-20.md` com o estado atual. Não instalar Jarvis ainda: falta boot Android normal e validação no próprio T210.
