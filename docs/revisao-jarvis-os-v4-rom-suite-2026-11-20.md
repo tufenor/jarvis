@@ -44,3 +44,13 @@ O HTML pode servir apenas como referência visual/protótipo depois de remover P
 - Foram feitas leituras ADB/recovery, reboot normal, leitura PIT e backups de KERNEL/SYSTEM/RECOVERY; também foram tentados Samloader e Heimdall, sem envio de imagem. A tentativa de inicialização normal retornou ao recovery.
 - O modo Download foi detectado no USB; operações de gravação falharam antes do primeiro bloco. Nenhuma instalação Jarvis, decisão MoneyIA, transferência de áudio, execução de comando ou upload foi realizado.
 - O checkout JARVIS já tinha várias alterações e arquivos não rastreados antes desta revisão; não foi feito commit nem limpeza.
+
+## Requisito atualizado pelo usuário — 20/11/2026
+
+- O resultado pedido é uma **ROM JarvisOS completa e flashável para o SM-T210**. Um APK instalado separadamente não atende ao pedido. Um APK ou serviço Android pode existir apenas como componente integrado à ROM, com a interface Jarvis iniciando como parte do sistema.
+- O pacote de saída precisa conter uma base Android compatível com `SM-T210/lt02wifi`, a integração JarvisOS no sistema, instalador de recovery com validação explícita do modelo e instruções/validação de recuperação. Não usar build `lt023g`/SM-T211.
+- O usuário autorizou prosseguir mesmo se a tentativa de ROM causar problemas no tablet; isso não muda os limites de segurança para não gravar uma imagem de modelo incompatível ou pacote não verificado.
+- Pesquisa atual encontrou uma ROM comunitária `cm-11-20171214-UNOFFICIAL-lt02wifi.zip` (AndroidFileHost, 205,3 MB, 14/12/2017, MD5 publicado `5a95476c790ad708c47c6bb2cb01eeff`). Ainda não foi baixada nem inspecionada; fonte secundária recente relata abandono do CM11 e variante de painel com faixas, então não é base aprovada para gravação.
+- A prioridade de base continua sendo o firmware oficial SM-T210/TPA já baixado, com JarvisOS integrado como camada de sistema. A compilação local de uma ROM completa está bloqueada no momento por espaço livre insuficiente: ~585 MB em C: e ~556 MB em G:, frente a imagens do sistema acima de 1,5 GB descompactadas.
+- A investigação do handshake encontrou um relato técnico recente do próprio SM-T210: o Heimdall faz reset USB antes de enviar `ODIN`, e em certos bootloaders antigos isso pode interromper o canal de dados. É uma hipótese forte para o erro observado, ainda sem reprodução/validação neste tablet. Próximo passo técnico é um handshake somente de leitura sem reset USB; só depois avaliar qualquer gravação.
+- Estado observado agora: USB `04E8:685D` aparece como `SAMSUNG USB` em Download Mode; ADB vazio. Nenhuma imagem foi escrita. O pacote JarvisOS v4 continua recusado como instalador incompleto e inseguro.

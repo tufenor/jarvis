@@ -1425,3 +1425,12 @@ lista), headset USB. O Intelbras funciona, mas por ser câmera a qualidade
 - Samloader e Heimdall detectaram USB/Download Mode, mas falharam na negociação antes de gravar qualquer imagem. Tablet permaneceu em Download Mode; Android ainda não inicia.
 - Aurora, COO/Chefe de Gabinete do MoneyIA, foi consultada na conversa conectada. Recomendou não insistir em flash sem protocolo/driver verificado e não alterar USER/NVM. Jarvis/MoneyIA deve entrar depois como APK/PWA comum para Android 4.4.2, com APIs restritas e aprovações auditadas; rejeitou a implantação do ZIP de ROM devido a riscos de shell, áudio, credenciais e instalador incompleto.
 - Atualizado `docs/revisao-jarvis-os-v4-rom-suite-2026-11-20.md` com o estado atual. Não instalar Jarvis ainda: falta boot Android normal e validação no próprio T210.
+
+### 2026-11-20 — requisito de ROM JarvisOS e nova hipótese para o handshake
+
+- Correção de escopo solicitada pelo usuário: entregar uma **ROM JarvisOS integrada ao sistema e flashável para SM-T210**, não um APK isolado. Um APK pode ser parte do sistema da ROM, mas não é o produto final.
+- Não usar a base `lt023g`/SM-T211 que está no aparelho, nem aprovar o ZIP v4 analisado: o hardware confirmado é `SM-T210/lt02` e o ZIP v4 não é instalador de ROM seguro.
+- Pesquisa atual localizou CM11 não oficial para `lt02wifi` de 2017; ainda não baixada nem inspecionada e não aprovada. Relato recente específico do SM-T210 aponta possível incompatibilidade de painel nessa família CM11.
+- O firmware Samsung T210XXBNI1 já extraído é uma base candidata mais conservadora, porém a imagem `system.img` expandida tem ~1,5 GB e o computador está com apenas ~585 MB livres em C: e ~556 MB em G:. A montagem local de uma ROM completa precisa de uma estratégia de armazenamento/build antes de ser possível.
+- O USB continua em Download Mode (`04E8:685D`), ADB não lista o aparelho e nenhuma partição foi gravada. Pesquisa sobre um caso do mesmo modelo descobriu uma hipótese forte: o reset USB pré-handshake do Heimdall pode desativar o canal de dados de certos bootloaders antigos. Ainda falta testar um handshake sem reset neste dispositivo; isso não prova que o bootloader está recuperável.
+- O relatório detalhado foi atualizado em `docs/revisao-jarvis-os-v4-rom-suite-2026-11-20.md`. Nenhum teste de ROM, compilação JarvisOS ou gravação foi feito nesta atualização.
