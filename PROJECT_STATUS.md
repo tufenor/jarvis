@@ -1435,3 +1435,95 @@ lista), headset USB. O Intelbras funciona, mas por ser câmera a qualidade
 - O USB continua em Download Mode (`04E8:685D`), ADB não lista o aparelho e nenhuma partição foi gravada. Pesquisa sobre um caso do mesmo modelo descobriu uma hipótese forte: o reset USB pré-handshake do Heimdall pode desativar o canal de dados de certos bootloaders antigos. Ainda falta testar um handshake sem reset neste dispositivo; isso não prova que o bootloader está recuperável.
 - Testado o handshake Odin sem chamar reset USB, usando PyUSB/libusb: interface 1 foi reivindicada, DTR/RTS habilitados, endpoints 0x02/0x81 limpos e `ODIN` enviado (4 bytes), mas não chegou resposta `LOKE` em 3 s. Isso confirma que o endpoint de dados não respondeu nesta sessão. Ainda não foi feito ciclo físico de energia; nenhum dado de firmware foi enviado.
 - O relatório detalhado foi atualizado em `docs/revisao-jarvis-os-v4-rom-suite-2026-11-20.md`. Nenhum teste de ROM, compilação JarvisOS ou gravação foi feito nesta atualização.
+
+### 2026-11-25 — proxy JARVIS para a fila de propostas MoneyIA
+
+- `jarvis/moneyia.py` passou a expor `proposalDispatch` no resumo e as rotas autenticadas de leitura, claim e registro de evidência para a fila `PD-xxx` da Mesa.
+- A ponte continua encaminhando para `http://127.0.0.1:8899`; nenhum envio externo ou confirmação de plataforma é criado pelo proxy.
+- Validação estática: `python -m py_compile jarvis/moneyia.py` passou. O servidor JARVIS foi recarregado em modo servidor, `/api/saude` respondeu 200 e a rota de propostas retornou os seis despachos `PD-001` a `PD-006`.
+
+## 2026-11-25 — Sonnet, fila de voz e diagnóstico do tablet/ESP32
+
+- O JARVIS do PC foi configurado para Claude Sonnet 4.6 e usa a chave já guardada
+  em `.env`; o carregador agora prioriza esse arquivo sobre uma variável de
+  ambiente herdada. A chave não foi exibida nem registrada.
+- A entrada de pedidos agora mantém uma fila ordenada de até cinco solicitações
+  enquanto uma tarefa está em andamento. Ao atingir cinco, o reconhecimento
+  pausa e volta quando a fila termina. Uma ação perigosa continua aguardando
+  confirmação falada antes de executar. Uma fala com até cinco chamadas de
+  ferramenta pode ser atendida no mesmo turno; pedidos acima desse limite são
+  recusados sem executar ações.
+- Validação: `py_compile` passou; `python -m unittest tests.test_agente -q`
+  — **51 testes OK**. A suíte completa rodou 300 testes: 298 OK e dois testes
+  antigos falharam em expectativas de liberação de tela e texto do painel
+  móvel, áreas previamente alteradas e fora desta fila de voz.
+- O aparelho ADB conectado é SM-T211 / Android 4.4.2. O JarvisOS 2.1 foi
+  compilado, mas a atualização foi recusada por assinatura diferente da versão
+  instalada (v1.0). O app e os dados existentes foram preservados; a chave
+  privada antiga não foi encontrada. A tela atualizada ainda não foi validada
+  no tablet.
+- A placa responde a ping em `192.168.0.7`, mas não aceita conexão TCP na porta
+  80. O endereço configurado atualmente (`192.168.0.10`) não responde. Portanto
+  sensores e controle da placa seguem indisponíveis pelo JARVIS até o servidor
+  HTTP da ESP32 voltar; nenhuma configuração da placa foi apagada.
+- A integração Kambia permanece no estado já configurado e aparece offline no
+  painel; esta rodada não alterou nem iniciou operações financeiras.
+
+### Complemento — endereço local da ESP32
+
+- Alinhado `jarvis/config.json → placa.url` com o IP `192.168.0.7` registrado
+  no briefing e identificado na tabela de vizinhos da rede. As demais opções
+  atuais foram preservadas.
+- Verificação: o serviço do JARVIS responde em `127.0.0.1:8080` e microfone/
+  Whisper aparecem ativos no diagnóstico. A ESP32 responde na rede local, mas
+  sua porta HTTP 80 expirou em `/status`; leituras e ações ainda não estão
+  disponíveis. A instância já aberta mantém a configuração carregada na
+  memória e precisa ser reiniciada para aplicar o IP corrigido.
+
+### Complemento — Tab 3 e abertura do JARVIS na tela secundária
+
+- O Tab 3 conectado confirmou `SM-T211`, Android 4.4.2/API 19. A tela inicial
+  apontava para `/sdcard/jarvis/jarvis_tab3v2.html`, arquivo que não existia.
+  Publicada a interface compatível `tab3/jarvis_tab3_os.html` nesse caminho
+  exato (40.204 bytes) e reaberto `com.jarvis.os/.MainActivity`; o arquivo está
+  presente e a atividade voltou ao primeiro plano. O APK instalado permaneceu
+  na versão 1.0; não foi substituído nem teve seus dados apagados.
+- No PC, `janela.tela_repouso` foi ajustado para `1` (tela secundária). O
+  iniciador oculto abriu uma única janela J.A.R.V.I.S.; posição verificada no
+  segundo monitor (x=1920, y=-637). `/api/saude` respondeu `ok=true`.
+- O watchdog da ponte foi pausado durante a limpeza das tentativas duplicadas
+  e depois liberado novamente; foi renomeado o marcador temporário para
+  `tab3/jarvis_pausado.released`.
+- Limite da verificação do tablet: ADB confirmou arquivo e atividade em primeiro
+  plano, mas não foi possível capturar a renderização da tela para confirmação
+  visual. A atualização do APK continua separada e pendente por incompatibilidade
+  de assinatura da versão instalada.
+
+
+### 2026-11-25 — voz confirmada e painel móvel no Tab 3
+
+- Diagnóstico do PC: microfone aberto, Whisper CUDA pronto, sem falhas de
+  transcrição e Claude Sonnet 4.6 online. A frase capturada antes do teste não
+  continha o chamado “Jarvis” e foi corretamente ignorada pela proteção contra
+  áudio ambiente. Um comando de diagnóstico por texto recebeu resposta do
+  cérebro; em seguida, o usuário falou “Jarvis, que horas são?” e confirmou que
+  o JARVIS respondeu em voz. Nenhum ajuste de microfone ou chave foi alterado.
+- O PC está atualmente em `192.168.0.2` (o endereço antigo `192.168.0.6` não
+  é mais o endereço ativo). O serviço JARVIS responde na rede local em `:8080`;
+  `/mobile?dispositivo=tablet` abre o login do painel e, após autenticação,
+  serve o painel móvel.
+- O Tab 3 conectado é `SM-T211`, IP `192.168.0.12`. Ele alcança o PC por ping.
+  Publicada a página de entrada `tab3/jarvis_tab3_launcher.html` no caminho
+  local que o app instalado solicita (`/sdcard/jarvis/jarvis_tab3v2.html`),
+  preservando a página anterior como
+  `/sdcard/jarvis/jarvis_tab3v2.html.pre_mobile_backup`. A atividade do app
+  voltou ao primeiro plano; o usuário confirmou que vê o painel móvel.
+- Verificações desta etapa: `node --check` do JavaScript do lançador; rota
+  móvel retornou login HTTP 200 após o redirecionamento; ping do tablet para o
+  PC sem perda; resposta falada confirmada pelo usuário.
+- Pendências que ainda impedem declarar todo o ecossistema concluído: o serviço
+  HTTP da ESP32 em `192.168.0.7:80` segue sem resposta, portanto sensores e
+  ações da placa não estão operacionais pelo painel. A ROM JarvisOS não foi
+  gravada: o tablet conectado é `SM-T211`, enquanto a base ROM anteriormente
+  considerada era para `SM-T210`; não se deve instalar imagem de outro modelo.
+  O painel móvel está funcional como interface WebView e não substitui a ROM.

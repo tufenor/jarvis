@@ -1,0 +1,35 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no">
+<meta name="theme-color" content="#03070b">
+<title>J.A.R.V.I.S. OS</title>
+<style>
+html,body{margin:0;width:100%;height:100%;overflow:hidden;background:#03070b;color:#bfeeff;font-family:Arial,sans-serif}
+#top{height:38px;line-height:38px;padding:0 12px;background:#07131a;border-bottom:1px solid #155566;font-size:13px;letter-spacing:1px;box-sizing:border-box}
+#status{float:right;color:#36e5e4;font-size:11px}
+#app{display:block;border:0;width:100%;height:calc(100% - 38px);background:#03070b}
+#reabrir{position:absolute;right:8px;top:5px;border:1px solid #187d89;background:#07131a;color:#bfeeff;border-radius:3px;padding:5px 9px;font-size:11px}
+</style>
+</head>
+<body>
+<div id="top">J.A.R.V.I.S. OS <span id="status">CONECTANDO AO PC</span></div>
+<button id="reabrir" onclick="abrir()">ATUALIZAR</button>
+<iframe id="app" title="Painel móvel do JARVIS" src="about:blank"></iframe>
+<script>
+(function(){
+  var host = "192.168.0.2";
+  var url = "http://" + host + ":8080/mobile?dispositivo=tablet";
+  window.abrir = function(){
+    document.getElementById("status").innerHTML = "CONECTANDO AO JARVIS";
+    document.getElementById("app").src = url + "&atualizar=" + new Date().getTime();
+  };
+  document.getElementById("app").onload = function(){
+    document.getElementById("status").innerHTML = "PAINEL DO PC";
+  };
+  window.setTimeout(window.abrir, 100);
+})();
+</script>
+</body>
+</html>
