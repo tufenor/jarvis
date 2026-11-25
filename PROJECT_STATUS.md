@@ -1527,3 +1527,9 @@ lista), headset USB. O Intelbras funciona, mas por ser câmera a qualidade
   gravada: o tablet conectado é `SM-T211`, enquanto a base ROM anteriormente
   considerada era para `SM-T210`; não se deve instalar imagem de outro modelo.
   O painel móvel está funcional como interface WebView e não substitui a ROM.
+
+- Conferência externa dos alvos da ROM em 25/11: a lista de dispositivos
+  identifica `lt023g` como SM-T211 e `lt02wifi` como SM-T210. O repositório
+  público de device tree do SM-T211 descreve a árvore LineageOS 14.1 como WIP,
+  ainda incompleta, sem release. Portanto, a tela móvel foi concluída; a ROM
+  integrada continua sem base verificável para gravação segura.
