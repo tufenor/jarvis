@@ -2,7 +2,7 @@
 <html lang="pt-BR">
 <head>
   <meta charset="utf-8">
-  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="viewport" content="width=device-width, initial-scale=1, user-scalable=no, viewport-fit=cover">
   <title>J.A.R.V.I.S.</title>
   <meta name="theme-color" content="#06080a">
   <link rel="preconnect" href="https://fonts.googleapis.com">
@@ -10,99 +10,178 @@
   <link href="https://fonts.googleapis.com/css2?family=Barlow+Condensed:wght@500;600&family=IBM+Plex+Sans:wght@400;500&family=JetBrains+Mono:wght@400;500&display=swap" rel="stylesheet">
   <link rel="stylesheet" href="/interface/estilo.css">
 </head>
-<body>
+<body data-estado="repouso">
+
+  <!-- relogio oculto: mantido para compatibilidade com app.js -->
+  <span id="relogio" style="display:none" aria-hidden="true"></span>
+
+  <!-- TOPO: barra mínima com identidade + status -->
   <header class="topo">
     <div class="marca">J.A.R.V.I.S.<span class="versao" id="versao">—</span></div>
-    <time class="relogio num" id="relogio">--:--:--</time>
     <ul class="indicadores" aria-label="Conexões">
-      <li class="indicador" id="ind-conexao" data-ok="false"><span class="marcador" aria-hidden="true"></span>PAINEL <b>—</b></li>
-      <li class="indicador" id="ind-placa" data-ok="false"><span class="marcador" aria-hidden="true"></span>PLACA <b>—</b></li>
-      <li class="indicador" id="ind-cerebro" data-ok="false"><span class="marcador" aria-hidden="true"></span>CÉREBRO <b>—</b></li>
-      <li class="indicador" id="ind-mic" data-ok="false"><span class="marcador" aria-hidden="true"></span>MIC <b>—</b></li>
+      <li class="indicador" id="ind-conexao" data-ok="false"><span class="marcador" aria-hidden="true"></span><b>—</b></li>
+      <li class="indicador" id="ind-placa"   data-ok="false"><span class="marcador" aria-hidden="true"></span><b>—</b></li>
+      <li class="indicador" id="ind-cerebro" data-ok="false"><span class="marcador" aria-hidden="true"></span><b>—</b></li>
+      <li class="indicador" id="ind-mic"     data-ok="false"><span class="marcador" aria-hidden="true"></span><b>—</b></li>
     </ul>
   </header>
 
-  <main class="grade">
-    <section class="coluna esquerda">
-      <article class="bloco" aria-labelledby="t-ambiente">
-        <h2 class="rotulo" id="t-ambiente"><span class="idx">01</span>AMBIENTE</h2>
-        <div class="leituras">
-          <div class="leitura">
-            <span class="sub">TEMPERATURA</span>
-            <span class="valor num"><span id="v-temp">--</span><small>°C</small></span>
-          </div>
-          <div class="leitura">
-            <span class="sub">UMIDADE</span>
-            <span class="valor num"><span id="v-umid">--</span><small>%</small></span>
-          </div>
+  <!-- TELAS -->
+  <main class="telas">
+
+    <!-- ── TELA 1: CASA ── -->
+    <section class="tela" id="tela-casa" aria-label="Início">
+
+      <!-- Relógio grande -->
+      <div class="bloco-relogio">
+        <time class="hora-grande num" id="hora-display">--:--:--</time>
+        <span class="data-display num" id="data-hoje"></span>
+      </div>
+
+      <!-- Núcleo + estado -->
+      <div class="bloco-estado">
+        <div class="moldura-nucleo">
+          <canvas id="nucleo" role="img" aria-label="Núcleo: repouso"></canvas>
+          <span class="canto c1" aria-hidden="true"></span>
+          <span class="canto c2" aria-hidden="true"></span>
+          <span class="canto c3" aria-hidden="true"></span>
+          <span class="canto c4" aria-hidden="true"></span>
         </div>
-        <dl class="linhas">
-          <div><dt>MOVIMENTO</dt><dd id="v-mov" class="num">--</dd></div>
-          <div id="linha-luz"><dt>LUZ</dt><dd id="v-led" class="num">--</dd></div>
-          <div><dt>ÚLTIMO CONTATO</dt><dd id="v-contato" class="num">--</dd></div>
-        </dl>
-      </article>
-
-      <article class="bloco" aria-labelledby="t-sistema">
-        <h2 class="rotulo" id="t-sistema"><span class="idx">02</span>SISTEMA</h2>
-        <dl class="linhas">
-          <div><dt>CPU</dt><dd class="num"><span class="barra"><i id="b-cpu"></i></span><span id="v-cpu">--</span></dd></div>
-          <div><dt>MEMÓRIA</dt><dd class="num"><span class="barra"><i id="b-mem"></i></span><span id="v-mem">--</span></dd></div>
-          <div><dt>AGENTE DE ENERGIA</dt><dd id="v-energia" class="num">--</dd></div>
-          <div><dt>JARVIS LIGADO HÁ</dt><dd id="v-uptime" class="num">--</dd></div>
-          <div><dt>VOZES CONHECIDAS</dt><dd id="v-vozes">--</dd></div>
-        </dl>
-      </article>
-
-      <article class="bloco" aria-labelledby="t-alertas">
-        <h2 class="rotulo" id="t-alertas"><span class="idx">03</span>ALERTAS <span class="contador num" id="n-alertas">0</span></h2>
-        <ul class="alertas" id="alertas" aria-live="polite"></ul>
-      </article>
-    </section>
-
-    <section class="centro" aria-label="Núcleo">
-      <div class="moldura-nucleo">
-        <canvas id="nucleo" role="img" aria-label="Núcleo: repouso"></canvas>
-        <span class="canto c1" aria-hidden="true"></span><span class="canto c2" aria-hidden="true"></span>
-        <span class="canto c3" aria-hidden="true"></span><span class="canto c4" aria-hidden="true"></span>
+        <div class="estado-bloco">
+          <p class="estado-grande" id="estado">REPOUSO</p>
+          <p class="detalhe-estado" id="detalhe">aguardando comando</p>
+        </div>
       </div>
-      <div class="estado-agente">
-        <p class="estado" id="estado" aria-live="polite">REPOUSO</p>
-        <p class="detalhe" id="detalhe">aguardando comando</p>
+
+      <!-- Cards de ambiente -->
+      <div class="cards-ambiente">
+        <div class="card-env">
+          <span class="env-val num"><span id="v-temp">--</span><small>°C</small></span>
+          <span class="env-lbl">TEMP</span>
+        </div>
+        <div class="card-env">
+          <span class="env-val num"><span id="v-umid">--</span><small>%</small></span>
+          <span class="env-lbl">UMIDADE</span>
+        </div>
+        <div class="card-env">
+          <span class="env-val" id="v-mov">--</span>
+          <span class="env-lbl">MOVIMENTO</span>
+        </div>
+        <div class="card-env" id="linha-luz">
+          <span class="env-val" id="v-led">--</span>
+          <span class="env-lbl">LUZ</span>
+        </div>
       </div>
-      <dl class="falas">
+
+      <!-- Último diálogo -->
+      <dl class="falas-mini">
         <div><dt id="rotulo-falante">VOCÊ</dt><dd id="ultima-fala">—</dd></div>
         <div><dt>JARVIS</dt><dd id="ultima-resposta">—</dd></div>
       </dl>
+
     </section>
 
-    <section class="coluna direita">
-      <article class="bloco crescer" aria-labelledby="t-atividade">
-        <h2 class="rotulo" id="t-atividade"><span class="idx">04</span>ATIVIDADE</h2>
-        <ol class="log" id="log"></ol>
-      </article>
+    <!-- ── TELA 2: CONTROLES ── -->
+    <section class="tela" id="tela-controles" aria-label="Controles" hidden>
+      <h2 class="tela-titulo">AÇÕES RÁPIDAS</h2>
+      <div class="acoes-grade">
+        <button type="button" class="botao-acao" data-acao="luz_ligar">LUZ<br>LIGAR</button>
+        <button type="button" class="botao-acao" data-acao="luz_desligar">LUZ<br>DESLIGAR</button>
+        <button type="button" class="botao-acao" data-acao="luz_auto">LUZ<br>AUTO</button>
+        <button type="button" class="botao-acao secundario" data-demo="ciclo">DEMO<br>ESTADOS</button>
+        <button type="button" class="botao-acao secundario" data-demo="erro">DEMO<br>ERRO</button>
+        <button type="button" class="botao-acao secundario" data-demo="vazio" disabled>EM BREVE</button>
+      </div>
+    </section>
 
-      <article class="bloco" aria-labelledby="t-acoes">
-        <h2 class="rotulo" id="t-acoes"><span class="idx">05</span>AÇÕES RÁPIDAS</h2>
-        <div class="acoes">
-          <button type="button" class="botao" data-acao="luz_ligar">LUZ · LIGAR</button>
-          <button type="button" class="botao" data-acao="luz_desligar">LUZ · DESLIGAR</button>
-          <button type="button" class="botao" data-acao="luz_auto">LUZ · AUTO</button>
-          <button type="button" class="botao secundario" data-demo="ciclo">DEMO · ESTADOS</button>
-          <button type="button" class="botao secundario" data-demo="erro">DEMO · ERRO</button>
+    <!-- ── TELA 3: SISTEMA ── -->
+    <section class="tela tela-sistema" id="tela-sistema" aria-label="Sistema" hidden>
+      <h2 class="tela-titulo">SISTEMA</h2>
+
+      <dl class="sistema-dl">
+        <div>
+          <dt>CPU</dt>
+          <dd class="num"><span class="barra"><i id="b-cpu"></i></span><span id="v-cpu">--</span></dd>
         </div>
-      </article>
+        <div>
+          <dt>MEMÓRIA</dt>
+          <dd class="num"><span class="barra"><i id="b-mem"></i></span><span id="v-mem">--</span></dd>
+        </div>
+        <div><dt>ENERGIA</dt><dd id="v-energia" class="num">--</dd></div>
+        <div><dt>LIGADO HÁ</dt><dd id="v-uptime" class="num">--</dd></div>
+        <div><dt>ÚLTIMO CONTATO</dt><dd id="v-contato" class="num">--</dd></div>
+        <div><dt>VOZES</dt><dd id="v-vozes">--</dd></div>
+      </dl>
+
+      <div class="sistema-bloco">
+        <h3 class="sub-titulo">ALERTAS <span class="contador num" id="n-alertas">0</span></h3>
+        <ul class="alertas" id="alertas" aria-live="polite"></ul>
+      </div>
+
+      <div class="sistema-bloco crescer">
+        <h3 class="sub-titulo">ATIVIDADE</h3>
+        <ol class="log" id="log"></ol>
+      </div>
     </section>
+
   </main>
 
+  <!-- NAVEGAÇÃO INFERIOR -->
+  <nav class="nav-inferior" aria-label="Navegação">
+    <button class="nav-btn ativo" data-tela="casa" type="button">
+      <span class="nav-icone" aria-hidden="true">⌂</span>
+      <span class="nav-lbl">CASA</span>
+    </button>
+    <button class="nav-btn" data-tela="controles" type="button">
+      <span class="nav-icone" aria-hidden="true">⚡</span>
+      <span class="nav-lbl">CONTROLES</span>
+    </button>
+    <button class="nav-btn" data-tela="sistema" type="button">
+      <span class="nav-icone" aria-hidden="true">≡</span>
+      <span class="nav-lbl">SISTEMA</span>
+    </button>
+  </nav>
+
+  <!-- BARRA DE COMANDO -->
   <footer class="comando">
     <form id="form-comando" autocomplete="off">
-      <label for="entrada" class="prompt" aria-label="Comando">&gt;</label>
-      <input id="entrada" name="texto" type="text" placeholder="Diga &quot;Jarvis…&quot; ou digite e aperte Enter  ·  Esc cancela" maxlength="500">
-      <button type="submit" class="botao">ENVIAR</button>
-      <button type="button" class="botao mic" id="mic" aria-label="Falar (simulado)">MIC</button>
+      <button type="button" class="botao-mic" id="mic" aria-label="Falar (ativar escuta)">MIC</button>
+      <input id="entrada" name="texto" type="text"
+             placeholder='Diga "Jarvis…" ou escreva e pressione Enter · Esc cancela'
+             maxlength="500">
+      <button type="submit" class="botao-enviar">ENVIAR</button>
     </form>
   </footer>
+
+  <script>
+  (function () {
+    "use strict";
+
+    // Navegação entre telas
+    document.querySelectorAll(".nav-btn").forEach(function (btn) {
+      btn.addEventListener("click", function () {
+        var id = "tela-" + this.dataset.tela;
+        document.querySelectorAll(".tela").forEach(function (t) { t.hidden = true; });
+        document.getElementById(id).hidden = false;
+        document.querySelectorAll(".nav-btn").forEach(function (b) { b.classList.remove("ativo"); });
+        this.classList.add("ativo");
+      });
+    });
+
+    // Relógio visual independente do app.js
+    function atualizar() {
+      var d = new Date();
+      var h = document.getElementById("hora-display");
+      var di = document.getElementById("data-hoje");
+      if (h) h.textContent = d.toLocaleTimeString("pt-BR");
+      if (di) di.textContent = d.toLocaleDateString("pt-BR", {
+        weekday: "short", day: "2-digit", month: "short", year: "numeric"
+      }).toUpperCase();
+    }
+    atualizar();
+    setInterval(atualizar, 1000);
+  })();
+  </script>
 
   <script src="/interface/nucleo.js"></script>
   <script src="/interface/app.js"></script>
