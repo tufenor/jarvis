@@ -83,14 +83,37 @@
 
     <!-- ── TELA 2: CONTROLES ── -->
     <section class="tela" id="tela-controles" aria-label="Controles" hidden>
-      <h2 class="tela-titulo">AÇÕES RÁPIDAS</h2>
+      <h2 class="tela-titulo">VOZ E COMANDOS</h2>
       <div class="acoes-grade">
-        <button type="button" class="botao-acao" data-acao="luz_ligar">LUZ<br>LIGAR</button>
-        <button type="button" class="botao-acao" data-acao="luz_desligar">LUZ<br>DESLIGAR</button>
-        <button type="button" class="botao-acao" data-acao="luz_auto">LUZ<br>AUTO</button>
+        <button type="button" class="botao-acao destaque" data-controle="ouvir">OUVIR</button>
+        <button type="button" class="botao-acao critico" data-controle="parar">PARAR</button>
+        <button type="button" class="botao-acao" data-comando="Como está a casa agora?">COMO ESTÁ<br>A CASA</button>
+        <button type="button" class="botao-acao" data-comando="Me dá o resumo do dia.">RESUMO<br>DO DIA</button>
+        <button type="button" class="botao-acao" data-comando="Que horas são?">QUE HORAS<br>SÃO</button>
+        <button type="button" class="botao-acao" data-comando="O que você consegue fazer?">O QUE VOCÊ<br>FAZ</button>
+      </div>
+
+      <h2 class="tela-titulo">LUZ</h2>
+      <div class="acoes-grade">
+        <button type="button" class="botao-acao" data-acao="luz_ligar">LIGAR</button>
+        <button type="button" class="botao-acao" data-acao="luz_desligar">DESLIGAR</button>
+        <button type="button" class="botao-acao" data-acao="luz_auto">AUTO</button>
+      </div>
+
+      <h2 class="tela-titulo">DISPOSITIVOS</h2>
+      <ul class="dispositivos" id="dispositivos" aria-live="polite">
+        <li data-disp="servidor"><span class="marcador" aria-hidden="true"></span><b>SERVIDOR JARVIS</b><span class="disp-estado">—</span></li>
+        <li data-disp="placa"><span class="marcador" aria-hidden="true"></span><b>PLACA ESP32</b><span class="disp-estado">—</span></li>
+        <li data-disp="cerebro"><span class="marcador" aria-hidden="true"></span><b>CÉREBRO</b><span class="disp-estado">—</span></li>
+        <li data-disp="microfone"><span class="marcador" aria-hidden="true"></span><b>MICROFONE</b><span class="disp-estado">—</span></li>
+        <li data-disp="alexa"><span class="marcador" aria-hidden="true"></span><b>ALEXA</b><span class="disp-estado">—</span></li>
+        <li data-disp="homeassistant" data-ok="nao"><span class="marcador" aria-hidden="true"></span><b>HOME ASSISTANT</b><span class="disp-estado">NÃO INTEGRADO</span></li>
+      </ul>
+
+      <h2 class="tela-titulo">TESTES</h2>
+      <div class="acoes-grade">
         <button type="button" class="botao-acao secundario" data-demo="ciclo">DEMO<br>ESTADOS</button>
         <button type="button" class="botao-acao secundario" data-demo="erro">DEMO<br>ERRO</button>
-        <button type="button" class="botao-acao secundario" data-demo="vazio" disabled>EM BREVE</button>
       </div>
     </section>
 
@@ -157,16 +180,38 @@
   (function () {
     "use strict";
 
-    // Navegação entre telas
-    document.querySelectorAll(".nav-btn").forEach(function (btn) {
-      btn.addEventListener("click", function () {
-        var id = "tela-" + this.dataset.tela;
-        document.querySelectorAll(".tela").forEach(function (t) { t.hidden = true; });
-        document.getElementById(id).hidden = false;
-        document.querySelectorAll(".nav-btn").forEach(function (b) { b.classList.remove("ativo"); });
-        this.classList.add("ativo");
+    // Navegação entre telas: botões e deslize lateral no toque
+    var ordem = ["casa", "controles", "sistema"];
+    var atual = 0;
+    function irPara(indice) {
+      if (indice < 0 || indice >= ordem.length || indice === atual) return;
+      var direcao = indice > atual ? "direita" : "esquerda";
+      atual = indice;
+      document.querySelectorAll(".tela").forEach(function (t) { t.hidden = true; });
+      var tela = document.getElementById("tela-" + ordem[indice]);
+      tela.dataset.entrada = direcao;
+      tela.hidden = false;
+      tela.scrollTop = 0;
+      document.querySelectorAll(".nav-btn").forEach(function (b) {
+        b.classList.toggle("ativo", b.dataset.tela === ordem[indice]);
       });
+    }
+    document.querySelectorAll(".nav-btn").forEach(function (btn) {
+      btn.addEventListener("click", function () { irPara(ordem.indexOf(this.dataset.tela)); });
     });
+    var toque = null;
+    var telas = document.querySelector(".telas");
+    telas.addEventListener("touchstart", function (ev) {
+      var t = ev.touches[0];
+      toque = { x: t.clientX, y: t.clientY };
+    }, { passive: true });
+    telas.addEventListener("touchend", function (ev) {
+      if (!toque) return;
+      var t = ev.changedTouches[0];
+      var dx = t.clientX - toque.x, dy = t.clientY - toque.y;
+      toque = null;
+      if (Math.abs(dx) > 60 && Math.abs(dx) > Math.abs(dy) * 1.5) irPara(atual + (dx < 0 ? 1 : -1));
+    }, { passive: true });
 
     // Relógio visual independente do app.js
     function atualizar() {

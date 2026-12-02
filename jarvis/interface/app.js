@@ -28,6 +28,14 @@
     el.querySelector("b").textContent = texto;
   }
 
+  // estado: "sim" funciona, "nao" falta ou caiu, "parcial" configurado mas sem conexão
+  function dispositivo(nome, estado, texto) {
+    var li = document.querySelector('[data-disp="' + nome + '"]');
+    if (!li) return;
+    li.dataset.ok = estado;
+    li.querySelector(".disp-estado").textContent = texto;
+  }
+
   function horaCurta(iso) {
     if (!iso) return "--";
     return iso.slice(11, 19);
@@ -106,6 +114,14 @@
     en.dataset.nivel = s.agente_energia === false ? "atencao" : "";
     $("v-uptime").textContent = duracao(s.ligado_ha_s);
 
+    dispositivo("placa", p.online ? "sim" : "nao", p.online ? "ONLINE" : "OFFLINE");
+    dispositivo("cerebro", r.cerebro.online ? "sim" : "nao",
+      r.cerebro.nome.toUpperCase() + (r.cerebro.online ? "" : " · OFFLINE"));
+    dispositivo("microfone", rec.microfone ? "sim" : "nao", rec.microfone ? "ABERTO" : "DESLIGADO");
+    var alexa = (r.integracoes || {}).alexa || {};
+    if (!alexa.configurada) dispositivo("alexa", "nao", "NÃO CONFIGURADA");
+    else dispositivo("alexa", alexa.conectada ? "sim" : "parcial", alexa.conectada ? "CONECTADA" : "SEM CONEXÃO");
+
     renderAlertas(r.alertas);
     renderLog(r.atividade);
   }
@@ -171,6 +187,7 @@
       tentativas = 0;
       document.body.dataset.conectado = "true";
       indicador("ind-conexao", true, "AO VIVO");
+      dispositivo("servidor", "sim", "AO VIVO");
     };
     socket.onmessage = function (ev) {
       var msg = JSON.parse(ev.data);
@@ -180,6 +197,7 @@
     socket.onclose = function () {
       document.body.dataset.conectado = "false";
       indicador("ind-conexao", false, "RECONECTANDO");
+      dispositivo("servidor", "nao", "RECONECTANDO");
       // espera crescente até 10 s: não martelar um servidor que acabou de cair
       var espera = Math.min(10000, 500 * Math.pow(2, tentativas++));
       setTimeout(conectar, espera);
@@ -200,41 +218,64 @@
     });
   }
 
+  function enviarComando(texto) {
+    mostrarEstado("pensando", "enviando comando…");
+    $("ultima-fala").textContent = texto;
+    return post("/api/comando", { texto: texto }).catch(function (e) {
+      mostrarEstado("erro", "não consegui falar com o servidor do JARVIS");
+      throw e;
+    });
+  }
+
+  function escutar() {
+    mostrarEstado("ouvindo", "abrindo microfone…");
+    return post("/api/escutar").catch(function (e) {
+      mostrarEstado("erro", "não consegui falar com o servidor do JARVIS");
+      throw e;
+    });
+  }
+
+  function cancelar() {
+    mostrarEstado("repouso", "cancelando…");
+    return post("/api/cancelar");
+  }
+
   $("form-comando").addEventListener("submit", function (ev) {
     ev.preventDefault();
     var entrada = $("entrada");
     var texto = entrada.value.trim();
     if (!texto) return;
     entrada.value = "";
-    mostrarEstado("pensando", "enviando comando…");
-    $("ultima-fala").textContent = texto;
-    post("/api/comando", { texto: texto }).catch(function () {
-      mostrarEstado("erro", "não consegui falar com o servidor do JARVIS");
-    });
+    enviarComando(texto).catch(function () {});
   });
 
-  $("mic").addEventListener("click", function () {
-    mostrarEstado("ouvindo", "abrindo microfone…");
-    post("/api/escutar").catch(function () {
-      mostrarEstado("erro", "não consegui falar com o servidor do JARVIS");
-    });
-  });
+  $("mic").addEventListener("click", function () { escutar().catch(function () {}); });
 
   document.addEventListener("keydown", function (ev) {
-    if (ev.key === "Escape") {
-      mostrarEstado("repouso", "cancelando…");
-      post("/api/cancelar").catch(function () {});
-    }
+    if (ev.key === "Escape") cancelar().catch(function () {});
+  });
+
+  function comBusy(botao, promessa) {
+    botao.setAttribute("aria-busy", "true");
+    botao.dataset.falhou = "false";
+    promessa
+      .catch(function () { botao.dataset.falhou = "true"; })
+      .then(function () { botao.removeAttribute("aria-busy"); });
+  }
+
+  document.querySelectorAll("[data-comando]").forEach(function (botao) {
+    botao.addEventListener("click", function () { comBusy(botao, enviarComando(botao.dataset.comando)); });
+  });
+
+  var CONTROLES = { ouvir: escutar, parar: cancelar };
+  document.querySelectorAll("[data-controle]").forEach(function (botao) {
+    botao.addEventListener("click", function () { comBusy(botao, CONTROLES[botao.dataset.controle]()); });
   });
 
   document.querySelectorAll("[data-acao],[data-demo]").forEach(function (botao) {
     botao.addEventListener("click", function () {
       var url = botao.dataset.acao ? "/api/acao/" + botao.dataset.acao : "/api/demonstracao/" + botao.dataset.demo;
-      botao.setAttribute("aria-busy", "true");
-      botao.dataset.falhou = "false";
-      post(url)
-        .catch(function () { botao.dataset.falhou = "true"; })
-        .then(function () { botao.removeAttribute("aria-busy"); });
+      comBusy(botao, post(url));
     });
   });
 

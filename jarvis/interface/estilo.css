@@ -34,6 +34,7 @@ body {
   font: 14px/1.4 var(--corpo);
   display: flex;
   flex-direction: column;
+  height: 100vh;
   height: 100dvh;
   /* scanline discreta — textura, não efeito pesado */
   background-image: repeating-linear-gradient(
@@ -614,4 +615,79 @@ body {
   .card-env { padding: 8px 6px; }
   .env-val { font-size: 18px; }
   .botao-acao { padding: 16px 8px; }
+}
+
+/* ===== FASE 2: TRANSIÇÕES ENTRE TELAS ===== */
+.tela[data-entrada="direita"]  { animation: entrar-direita 0.28s ease-out; }
+.tela[data-entrada="esquerda"] { animation: entrar-esquerda 0.28s ease-out; }
+
+@keyframes entrar-direita {
+  from { opacity: 0; transform: translateX(28px); }
+  to   { opacity: 1; transform: none; }
+}
+@keyframes entrar-esquerda {
+  from { opacity: 0; transform: translateX(-28px); }
+  to   { opacity: 1; transform: none; }
+}
+
+/* ===== FASE 2: CONTROLES ===== */
+#tela-controles { gap: 10px; }
+#tela-controles .acoes-grade,
+#tela-controles .tela-titulo { flex-shrink: 0; }
+#tela-controles .tela-titulo { margin-top: 6px; }
+
+.botao-acao.destaque {
+  border-color: var(--acento);
+  color: var(--acento);
+  background: var(--acento-fraco);
+}
+.botao-acao.critico {
+  border-color: var(--critico);
+  color: var(--critico);
+}
+.botao-acao.critico:hover,
+.botao-acao.critico:active { background: rgba(240, 72, 72, 0.1); color: var(--critico); border-color: var(--critico); }
+
+.dispositivos {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  width: 100%;
+  flex-shrink: 0;
+  display: grid;
+  grid-template-columns: repeat(2, 1fr);
+  gap: 8px;
+}
+.dispositivos li {
+  display: flex;
+  align-items: center;
+  gap: 9px;
+  min-height: 44px;
+  padding: 8px 12px;
+  background: var(--painel);
+  border: 1px solid var(--linha);
+}
+.dispositivos b {
+  font: 600 12px/1.2 var(--rotulo);
+  letter-spacing: 0.16em;
+  color: var(--texto);
+  flex: 1;
+}
+.disp-estado {
+  font: 400 10px/1 var(--mono);
+  color: var(--texto-fraco);
+  text-align: right;
+}
+.dispositivos li[data-ok="sim"] .marcador     { background: var(--acento); box-shadow: 0 0 7px var(--acento); }
+.dispositivos li[data-ok="sim"] .disp-estado  { color: var(--acento); }
+.dispositivos li[data-ok="parcial"] .marcador    { background: var(--atencao); }
+.dispositivos li[data-ok="parcial"] .disp-estado { color: var(--atencao); }
+.dispositivos li[data-ok="nao"] .marcador     { background: var(--texto-mudo); }
+
+@media (orientation: portrait) {
+  .dispositivos { grid-template-columns: 1fr; }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .tela[data-entrada] { animation: none; }
 }
