@@ -261,6 +261,7 @@ def criar_app(config, placa=None, iniciar_vigias=True, cerebro=None, abrir=None,
             from .alexa import carregar_ponte
             app.state.ponte_alexa = carregar_ponte(agente, painel)
             if app.state.ponte_alexa:
+                painel.integracoes["alexa"] = app.state.ponte_alexa.estado
                 tarefas.append(asyncio.create_task(app.state.ponte_alexa.executar()))
         painel.registrar("sistema", f"JARVIS iniciado — cérebro: {painel.cerebro['nome']}")
         if iniciar_vigias:

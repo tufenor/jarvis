@@ -46,6 +46,7 @@ class Painel:
         self.incidentes = incidentes
         self.clientes = set()
         self.recursos = {"luz": True, "voz": False, "microfone": False}
+        self.integracoes = {"alexa": {"configurada": False, "conectada": False}}
         self.vozes = []
         self.skills = []
         # Presença do telefone companheiro (por omissão, desconhecida).
@@ -117,6 +118,7 @@ class Painel:
             "placa": dict(self.placa),
             "sistema": {**self.sistema, "ligado_ha_s": int(time.time() - self.inicio)},
             "recursos": dict(self.recursos),
+            "integracoes": {k: dict(v) for k, v in self.integracoes.items()},
             "vozes": list(self.vozes),
             "skills": list(self.skills),
             "presenca_mobile": dict(self.presenca_mobile),
