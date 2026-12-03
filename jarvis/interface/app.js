@@ -154,6 +154,7 @@
     document.body.dataset.estado = nomeEstado;
     $("estado").textContent = NOMES_ESTADO[nomeEstado] || nomeEstado.toUpperCase();
     $("detalhe").textContent = a.detalhe || "";
+    $("rotulo-fala").textContent = a.falante || "VOCÊ";
     $("ultima-fala").textContent = a.ultima_fala || "—";
     $("ultima-resposta").textContent = a.ultima_resposta || "—";
     $("versao").textContent = rec.voz ? " · VOZ ATIVA" : " · MODO TEXTO";
@@ -251,9 +252,9 @@
     document.querySelectorAll("[data-acao]").forEach(function (b) { motivoPara(b, motivoLuz); });
     mostrarMotivo("motivo-luz", motivoLuz);
 
+    // OUVIR depende só do microfone: o backend (_escutar) exige apenas o ouvinte.
     var motivoVoz = semConexao
-      || (!rec.microfone ? "microfone não está aberto no PC"
-        : (!rec.voz ? "reconhecimento de voz desligado no PC" : ""));
+      || (!rec.microfone ? "microfone não está aberto no PC" : "");
     motivoPara($("btn-ouvir"), motivoVoz);
     mostrarMotivo("motivo-voz", motivoVoz);
 
