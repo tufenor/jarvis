@@ -1,8 +1,8 @@
 (function () {
   "use strict";
 
-  // Versão web do Money AI, ex.: "http://192.168.0.10:8899/". Vazio = não conectado.
-  var MONEY_URL = "";
+  // Money AI pelo proxy do próprio JARVIS (jarvis/money_proxy.py). Vazio = não conectado.
+  var MONEY_URL = "/money/";
 
   var $ = function (id) { return document.getElementById(id); };
   var NOMES_ESTADO = {
