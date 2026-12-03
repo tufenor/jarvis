@@ -29,14 +29,14 @@
     ["inicio", "luz", "voz", "money", "sistema"].forEach(function (t) {
       $("t-" + t).hidden = t !== nome;
     });
-    document.querySelectorAll(".menu button").forEach(function (b) {
+    todos(".menu button").forEach(function (b) {
       var ativo = b.dataset.tela === nome;
       b.classList.toggle("ativo", ativo);
       b.setAttribute("aria-current", ativo ? "page" : "false");
     });
     if (nome === "money") abrirMoney();
   }
-  document.querySelectorAll(".menu button").forEach(function (b) {
+  todos(".menu button").forEach(function (b) {
     b.addEventListener("click", function () { irPara(b.dataset.tela); });
   });
 
@@ -51,41 +51,66 @@
     avisoTimer = setTimeout(function () { el.hidden = true; }, 4000);
   }
 
-  function post(url, corpo) {
-    return fetch(url, {
-      method: "POST",
-      credentials: "same-origin",
-      headers: { "Content-Type": "application/json" },
-      body: corpo ? JSON.stringify(corpo) : undefined
-    }).then(function (r) {
-      return r.json().catch(function () { return {}; }).then(function (j) {
-        if (!r.ok) {
-          var msg = j.erro || j.detail || ("HTTP " + r.status);
-          if (j.motivo) msg += " (" + j.motivo + ")";
-          throw new Error(msg);
-        }
-        return j;
-      });
-    });
+  // Requisição sem Promise nem fetch (WebView antigo do Tab 3 não tem).
+  function pedir(metodo, url, corpo, feito) {
+    var x = new XMLHttpRequest();
+    x.open(metodo, url, true);
+    if (corpo) x.setRequestHeader("Content-Type", "application/json");
+    x.onreadystatechange = function () {
+      if (x.readyState !== 4) return;
+      var j = {};
+      try { j = JSON.parse(x.responseText) || {}; } catch (e) { j = {}; }
+      if (x.status >= 200 && x.status < 300) { feito(null, j); return; }
+      var msg = j.erro || j.detail || ("HTTP " + x.status);
+      if (j.motivo) msg += " (" + j.motivo + ")";
+      feito(new Error(msg), j);
+    };
+    x.send(corpo ? JSON.stringify(corpo) : null);
   }
 
   // Botão ocupado enquanto o servidor responde; falha vira aviso com o motivo.
-  function acao(botao, promessa, okTexto) {
+  function acao(botao, metodo, url, corpo, okTexto) {
     botao.setAttribute("aria-busy", "true");
     botao.dataset.falhou = "false";
-    return promessa.then(function () {
-      aviso(okTexto, "ok");
-    }, function (e) {
-      botao.dataset.falhou = "true";
-      aviso("Não deu certo: " + e.message, "erro");
-    }).then(function () {
+    pedir(metodo, url, corpo, function (e) {
       botao.removeAttribute("aria-busy");
+      if (e) {
+        botao.dataset.falhou = "true";
+        aviso("Não deu certo: " + e.message, "erro");
+      } else {
+        aviso(okTexto, "ok");
+      }
     });
+  }
+
+  function todos(seletor) {
+    return Array.prototype.slice.call(document.querySelectorAll(seletor));
   }
 
   // ---- conexão ----------------------------------------------------------------
 
+  function caiu() {
+    conectado = false;
+    chip("chip-servidor", false, "RECONECTANDO");
+    dispositivo("servidor", false, "RECONECTANDO");
+    aplicarMotivos();
+  }
+
+  function sondar() {
+    pedir("GET", "/api/estado", null, function (e, j) {
+      if (e) {
+        caiu();
+      } else {
+        tentativas = 0;
+        conectado = true;
+        render(j);
+      }
+      setTimeout(sondar, 2000);
+    });
+  }
+
   function conectar() {
+    if (typeof WebSocket === "undefined") { sondar(); return; }
     var proto = location.protocol === "https:" ? "wss:" : "ws:";
     socket = new WebSocket(proto + "//" + location.host + "/ws");
     socket.onopen = function () {
@@ -100,10 +125,7 @@
       if (msg.tipo === "estado") render(msg);
     };
     socket.onclose = function () {
-      conectado = false;
-      chip("chip-servidor", false, "RECONECTANDO");
-      dispositivo("servidor", false, "RECONECTANDO");
-      aplicarMotivos();
+      caiu();
       var espera = Math.min(10000, 500 * Math.pow(2, tentativas++));
       setTimeout(conectar, espera);
     };
@@ -178,7 +200,7 @@
 
     dispositivo("servidor", conectado, conectado ? "ONLINE" : "RECONECTANDO");
     dispositivo("placa", !!p.online, p.online ? "ONLINE" : "OFFLINE");
-    dispositivo("cerebro", !!r.cerebro.online, r.cerebro.online ? r.cerebro.nome.toUpperCase() : "OFFLINE");
+    dispositivo("cerebro", !!r.cerebro.online, r.cerebro.online ? String(r.cerebro.nome || "ONLINE").toUpperCase() : "OFFLINE");
     dispositivo("microfone", !!rec.microfone, rec.microfone ? "ABERTO" : "DESLIGADO");
     var alexa = (r.integracoes || {}).alexa || {};
     if (!alexa.configurada) dispositivo("alexa", false, "NÃO CONFIGURADA");
@@ -249,7 +271,7 @@
     var motivoLuz = semConexao
       || (!rec.luz ? "luz desligada na configuração do JARVIS"
         : (!p.online ? "placa ESP32 offline: " + (p.erro || "sem resposta") : ""));
-    document.querySelectorAll("[data-acao]").forEach(function (b) { motivoPara(b, motivoLuz); });
+    todos("[data-acao]").forEach(function (b) { motivoPara(b, motivoLuz); });
     mostrarMotivo("motivo-luz", motivoLuz);
 
     // OUVIR depende só do microfone: o backend (_escutar) exige apenas o ouvinte.
@@ -261,7 +283,7 @@
     var motivoCmd = semConexao
       || (r.cerebro && !c.online ? "cérebro offline: " + (c.motivo || "sem motivo informado") : "");
     motivoPara($("btn-enviar"), motivoCmd);
-    document.querySelectorAll("[data-comando]").forEach(function (b) { motivoPara(b, motivoCmd); });
+    todos("[data-comando]").forEach(function (b) { motivoPara(b, motivoCmd); });
     $("entrada").disabled = !!motivoCmd;
     mostrarMotivo("motivo-comando", motivoCmd);
 
@@ -270,25 +292,25 @@
 
   // ---- ações ------------------------------------------------------------------
 
-  document.querySelectorAll("[data-acao]").forEach(function (b) {
+  todos("[data-acao]").forEach(function (b) {
     b.addEventListener("click", function () {
       if (b.disabled) return;
-      acao(b, post("/api/acao/" + b.dataset.acao), b.textContent.replace(/\s+/g, " ") + ": enviado");
+      acao(b, "POST", "/api/acao/" + b.dataset.acao, null, b.textContent.replace(/\s+/g, " ") + ": enviado");
     });
   });
 
   $("btn-ouvir").addEventListener("click", function () {
     if (this.disabled) return;
-    acao(this, post("/api/escutar"), "Ouvindo");
+    acao(this, "POST", "/api/escutar", null, "Ouvindo");
   });
 
   $("btn-parar").addEventListener("click", function () {
     if (this.disabled) return;
-    acao(this, post("/api/cancelar"), "Escuta cancelada");
+    acao(this, "POST", "/api/cancelar", null, "Escuta cancelada");
   });
 
   function enviarComando(texto, botao) {
-    return acao(botao, post("/api/comando", { texto: texto }), "Comando enviado");
+    acao(botao, "POST", "/api/comando", { texto: texto }, "Comando enviado");
   }
 
   $("form-comando").addEventListener("submit", function (ev) {
@@ -300,7 +322,7 @@
     enviarComando(texto, $("btn-enviar"));
   });
 
-  document.querySelectorAll("[data-comando]").forEach(function (b) {
+  todos("[data-comando]").forEach(function (b) {
     b.addEventListener("click", function () {
       if (b.disabled) return;
       enviarComando(b.dataset.comando, b);
