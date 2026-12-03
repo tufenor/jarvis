@@ -1,0 +1,42 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Ícone do JARVIS: arco reator simplificado (funciona em API 17 como shape drawable) -->
+<layer-list xmlns:android="http://schemas.android.com/apk/res/android">
+    <!-- Fundo preto -->
+    <item>
+        <shape android:shape="oval">
+            <solid android:color="#000000" />
+        </shape>
+    </item>
+    <!-- Anel ciano externo -->
+    <item
+        android:top="2dp"
+        android:bottom="2dp"
+        android:left="2dp"
+        android:right="2dp">
+        <shape android:shape="oval">
+            <stroke android:width="3dp" android:color="#00D4FF" />
+            <solid android:color="@android:color/transparent" />
+        </shape>
+    </item>
+    <!-- Anel interno -->
+    <item
+        android:top="10dp"
+        android:bottom="10dp"
+        android:left="10dp"
+        android:right="10dp">
+        <shape android:shape="oval">
+            <stroke android:width="2dp" android:color="#7EE8FA" />
+            <solid android:color="@android:color/transparent" />
+        </shape>
+    </item>
+    <!-- Ponto central -->
+    <item
+        android:top="20dp"
+        android:bottom="20dp"
+        android:left="20dp"
+        android:right="20dp">
+        <shape android:shape="oval">
+            <solid android:color="#00D4FF" />
+        </shape>
+    </item>
+</layer-list>
