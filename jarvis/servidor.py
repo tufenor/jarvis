@@ -27,6 +27,7 @@ from .skills import Skills
 from .money_proxy import criar_rotas_money
 from .clima import criar_rotas_clima
 from .skills_github import criar_rotas_skills_github
+from .midia import criar_rotas_midia
 from .placa import ACOES_LUZ, Placa, agente_energia_no_ar, descrever_erro
 from .satelite import (FilaSatelite, PonteCelular,
                        carregar_ou_criar_token, criar_router as criar_router_satelite)
@@ -650,6 +651,7 @@ def criar_app(config, placa=None, iniciar_vigias=True, cerebro=None, abrir=None,
     criar_rotas_money(app)
     criar_rotas_clima(app)
     criar_rotas_skills_github(app)
+    criar_rotas_midia(app)
     app.include_router(criar_router_satelite(token_satelite, painel, fila_satelite))
     app.state.satelite_token = token_satelite
     app.state.satelite_fila = fila_satelite

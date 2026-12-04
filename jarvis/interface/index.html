@@ -113,6 +113,99 @@
       <span id="v-led-casa" hidden></span>
     </section>
 
+
+    <!-- CLIMA -->
+    <section class="tela" id="t-clima" aria-label="Clima" hidden>
+      <div class="fx">
+        <div class="cartao clima-grande f1 fx centro-v">
+          <span class="clima-icone-g" id="g-icone" aria-hidden="true"></span>
+          <div class="f1">
+            <p class="clima-g-temp" id="g-temp">--°</p>
+            <p class="clima-g-cond" id="g-cond">Clima</p>
+            <p class="clima-g-local" id="g-local">carregando…</p>
+          </div>
+        </div>
+        <div class="clima-lado">
+          <div class="cartao mini"><span>MÍN / MÁX HOJE</span><b id="g-minmax">--</b></div>
+          <div class="cartao mini"><span>UMIDADE FORA</span><b id="g-umid">--</b></div>
+          <div class="cartao mini"><span>VENTO</span><b id="g-vento">--</b></div>
+        </div>
+      </div>
+      <h2 class="titulo">DENTRO DE CASA</h2>
+      <div class="grade fx">
+        <div class="cartao mini f1"><span>QUARTO · TEMPERATURA</span><b id="g-dentro-t">--</b></div>
+        <div class="cartao mini f1"><span>QUARTO · UMIDADE</span><b id="g-dentro-u">--</b></div>
+        <div class="cartao mini f1"><span>DIFERENÇA DE FORA</span><b id="g-dif">--</b></div>
+      </div>
+      <p class="nota">Só o quarto tem sensor por enquanto. Outros cômodos entram quando houver sensores.</p>
+    </section>
+
+    <!-- MÍDIA: tudo vem do Google Drive pelo PC -->
+    <section class="tela" id="t-midia" aria-label="Mídia" hidden>
+      <div class="midia-abas fx" id="midia-abas">
+        <button type="button" class="casa-aba ativa" data-cat="filmes">Filmes</button>
+        <button type="button" class="casa-aba" data-cat="series">Séries</button>
+        <button type="button" class="casa-aba" data-cat="musica">Música</button>
+        <button type="button" class="casa-aba" data-cat="tv">TV ao vivo</button>
+        <button type="button" class="casa-aba" data-cat="tvs">TVs</button>
+        <button type="button" class="casa-aba" data-cat="config">Nuvem</button>
+      </div>
+
+      <div id="midia-config" hidden>
+        <div class="cartao">
+          <p class="cartao-tit">Google Drive</p>
+          <p class="nota" id="drive-status">Não conectado.</p>
+          <p class="rotulo">PASTA DOS VÍDEOS (link do Drive)</p>
+          <input class="campo larga" id="drive-pasta" type="text" maxlength="200" placeholder="https://drive.google.com/drive/folders/...">
+          <p class="rotulo">CHAVE DE API DO GOOGLE</p>
+          <input class="campo larga" id="drive-chave" type="password" maxlength="80" placeholder="cole aqui (não aparece depois)">
+          <p class="rotulo">LISTA DE TV AO VIVO (.m3u, opcional)</p>
+          <input class="campo larga" id="drive-tv" type="text" maxlength="300" placeholder="https://.../lista.m3u">
+          <button type="button" class="botao destaque" id="drive-salvar">SALVAR</button>
+        </div>
+        <p class="nota">A pasta precisa estar compartilhada como "qualquer pessoa com o link". Nada é baixado para o tablet: o PC repassa o vídeo da nuvem. O tablet toca com segurança MP4 (H.264) e música MP3/AAC; outros formatos aparecem como "converter".</p>
+      </div>
+
+      <div id="midia-lista">
+        <div class="midia-barra fx centro-v">
+          <button type="button" class="add-casa" id="midia-voltar" hidden>&larr; voltar</button>
+          <p class="nota f1" id="midia-caminho"></p>
+        </div>
+        <p class="nota" id="midia-vazio" hidden></p>
+        <ul class="midia-itens" id="midia-itens"></ul>
+      </div>
+
+      <div class="midia-player" id="midia-player" hidden>
+        <button type="button" class="botao" id="player-fechar">FECHAR</button>
+        <p class="player-nome" id="player-nome"></p>
+        <div id="player-area"></div>
+      </div>
+    </section>
+
+    <!-- SEGURANÇA -->
+    <section class="tela" id="t-seguranca" aria-label="Segurança" hidden>
+      <div class="grade fx">
+        <div class="cartao mini f1"><span>MOVIMENTO</span><b id="s-mov">--</b></div>
+        <div class="cartao mini f1"><span>PLACA DA CASA</span><b id="s-placa">--</b></div>
+        <div class="cartao mini f1"><span>ALEXA</span><b id="s-alexa">--</b></div>
+        <div class="cartao mini f1"><span>ÚLTIMO CONTATO</span><b id="s-contato">--</b></div>
+      </div>
+      <h2 class="titulo">ALERTAS <span id="s-n">0</span></h2>
+      <ul class="alertas" id="s-alertas"></ul>
+      <p class="nota">Câmeras e fechaduras ainda não estão ligadas ao JARVIS. A webcam IP está em teste em outra frente.</p>
+    </section>
+
+    <!-- MAIS -->
+    <section class="tela" id="t-mais" aria-label="Mais" hidden>
+      <div class="mais-grade">
+        <button type="button" class="atalho" data-ir="voz"><span class="atalho-rot">JARVIS</span><b>Voz</b></button>
+        <button type="button" class="atalho" data-ir="money"><span class="atalho-rot">FINANÇAS</span><b>Money AI</b></button>
+        <button type="button" class="atalho" data-ir="sistema"><span class="atalho-rot">CENTRAL</span><b>Anônimos</b></button>
+        <button type="button" class="atalho" id="mais-tela"><span class="atalho-rot">TELA</span><b>Tela cheia</b></button>
+        <button type="button" class="atalho" id="mais-recarregar"><span class="atalho-rot">PAINEL</span><b>Recarregar</b></button>
+      </div>
+    </section>
+
     <!-- VOZ: falar, escrever e configurar -->
     <section class="tela" id="t-voz" aria-label="Voz" hidden>
       <div class="voz fx">
@@ -212,10 +305,14 @@
       <svg viewBox="0 0 24 24" width="22" height="22" aria-hidden="true"><path d="M12 3 2 12h3v8h5v-5h4v5h5v-8h3z" fill="currentColor"/></svg>INÍCIO</button>
     <button type="button" class="f1" data-tela="luz" aria-current="false">
       <svg viewBox="0 0 24 24" width="22" height="22" aria-hidden="true"><path d="M9 21h6v-1H9v1zm3-19a7 7 0 0 0-4 12.74V17a1 1 0 0 0 1 1h6a1 1 0 0 0 1-1v-2.26A7 7 0 0 0 12 2z" fill="currentColor"/></svg>CASA</button>
-    <button type="button" class="f1" data-tela="voz" aria-current="false">
-      <svg viewBox="0 0 24 24" width="22" height="22" aria-hidden="true"><path d="M12 15a3 3 0 0 0 3-3V6a3 3 0 1 0-6 0v6a3 3 0 0 0 3 3zm5-3a5 5 0 0 1-10 0H5a7 7 0 0 0 6 6.92V21h2v-2.08A7 7 0 0 0 19 12h-2z" fill="currentColor"/></svg>VOZ</button>
-    <button type="button" class="f1" data-tela="money" aria-current="false">
-      <svg viewBox="0 0 24 24" width="22" height="22" aria-hidden="true"><path d="M3 17h3v4H3zm5-6h3v10H8zm5 3h3v7h-3zm5-9h3v16h-3z" fill="currentColor"/></svg>MONEY</button>
+    <button type="button" class="f1" data-tela="clima" aria-current="false">
+      <svg viewBox="0 0 24 24" width="22" height="22" aria-hidden="true"><path d="M6 19a4 4 0 0 1-.6-7.96A6 6 0 0 1 17 9.5a4.5 4.5 0 0 1 .5 9.5H6z" fill="currentColor"/></svg>CLIMA</button>
+    <button type="button" class="f1" data-tela="midia" aria-current="false">
+      <svg viewBox="0 0 24 24" width="22" height="22" aria-hidden="true"><path d="M4 5h16v11H4zm5 13h6v2H9zm1-10v5l4.5-2.5z" fill="currentColor"/></svg>MÍDIA</button>
+    <button type="button" class="f1" data-tela="seguranca" aria-current="false">
+      <svg viewBox="0 0 24 24" width="22" height="22" aria-hidden="true"><path d="M12 2 4 5v6c0 5 3.4 9.7 8 11 4.6-1.3 8-6 8-11V5l-8-3z" fill="currentColor"/></svg>SEGURANÇA</button>
+    <button type="button" class="f1" data-tela="mais" aria-current="false">
+      <svg viewBox="0 0 24 24" width="22" height="22" aria-hidden="true"><path d="M5 10a2 2 0 1 0 0 4 2 2 0 0 0 0-4zm7 0a2 2 0 1 0 0 4 2 2 0 0 0 0-4zm7 0a2 2 0 1 0 0 4 2 2 0 0 0 0-4z" fill="currentColor"/></svg>MAIS</button>
     <button type="button" class="f1 mascara" data-tela="sistema" aria-current="false" aria-label="Anônimos" title="Anônimos">
       <svg viewBox="0 0 24 24" width="30" height="30" aria-hidden="true"><path d="M12 1C6.6 1 3 5.4 3 11v11.5h18V11c0-5.6-3.6-10-9-10z" fill="currentColor"/><path class="furo" d="M12 4.6c-3.1 0-5.2 2.4-5.2 5.8 0 3.7 2.3 7.1 5.2 8.2 2.9-1.1 5.2-4.5 5.2-8.2 0-3.4-2.1-5.8-5.2-5.8z"/><path d="M8.5 10.3c.8-.8 2-.8 2.8 0-.8.7-2 .7-2.8 0zm4.2 0c.8-.8 2-.8 2.8 0-.8.7-2 .7-2.8 0z" fill="currentColor"/><path d="M9.4 14.1c1.7 1.2 3.5 1.2 5.2 0" stroke="currentColor" stroke-width="1" stroke-linecap="round" fill="none"/></svg></button>
   </nav>

@@ -15,6 +15,7 @@
   var conectado = false;
   var ultimo = null;
   var avisoTimer = null;
+  var climaFora = null;
   var ultimaAtividade = "";
 
   // ---- relógio e telas ------------------------------------------------------
@@ -46,7 +47,7 @@
   setInterval(relogio, 1000);
 
   function irPara(nome) {
-    ["inicio", "luz", "voz", "money", "sistema"].forEach(function (t) {
+    ["inicio", "luz", "clima", "midia", "seguranca", "mais", "voz", "money", "sistema"].forEach(function (t) {
       esconder($("t-" + t), t !== nome);
     });
     todos(".menu button").forEach(function (b) {
@@ -58,6 +59,8 @@
     else document.body.removeAttribute("data-tema");
     if (nome === "money") abrirMoney();
     if (nome === "voz") carregarMics();
+    if (nome === "midia") midiaAbrir();
+    if (nome !== "midia") midiaFecharPlayer();
   }
   todos("[data-ir]").forEach(function (b) {
     b.addEventListener("click", function () { irPara(b.dataset.ir); });
@@ -239,6 +242,7 @@
     else dispositivo("alexa", "parcial", "SEM CONEXÃO");
     dispositivo("money", MONEY_URL ? "parcial" : false, MONEY_URL ? "CONFIGURADO" : "NÃO CONECTADO");
 
+    espelhar();
     renderAlertas(r.alertas || []);
     renderLog(r.atividade || []);
     aplicarMotivos();
@@ -411,6 +415,15 @@
       $("clima-local").textContent = j.cidade || "";
       $("clima-extra").textContent = "Mín " + Math.round(j.minima) + "° · Máx " + Math.round(j.maxima) +
         "° · Umidade " + Math.round(j.umidade) + "%";
+      $("g-icone").innerHTML = iconeClima(j.codigo, j.dia);
+      $("g-temp").textContent = Math.round(j.temperatura) + "°";
+      $("g-cond").textContent = j.condicao || "";
+      $("g-local").textContent = j.cidade || "";
+      $("g-minmax").textContent = Math.round(j.minima) + "° / " + Math.round(j.maxima) + "°";
+      $("g-umid").textContent = Math.round(j.umidade) + "%";
+      $("g-vento").textContent = Math.round(j.vento || 0) + " km/h";
+      climaFora = j.temperatura;
+      espelhar();
       if ($("c-temp-fora")) $("c-temp-fora").textContent = Math.round(j.temperatura) + "°";
       if (!$("cidade").value && j.cidade_fixa) $("cidade").value = j.cidade_fixa;
     });
@@ -754,6 +767,183 @@
       aviso("Skill baixada (em quarentena)", "ok");
       carregarSkills();
     });
+  });
+
+  // ---- espelhos: Clima e Segurança reaproveitam os dados já carregados ---------
+
+  function espelhar() {
+    function copia(de, para) { if ($(de) && $(para)) $(para).textContent = $(de).textContent; }
+    copia("v-mov", "s-mov");
+    copia("v-led-casa", "s-placa");
+    copia("c-alexa", "s-alexa");
+    copia("v-contato", "s-contato");
+    copia("v-temp", "g-dentro-t");
+    copia("v-umid", "g-dentro-u");
+    var t = $("v-temp").textContent;
+    $("g-dentro-t").textContent = t === "--" ? "--" : t + "°";
+    $("g-dentro-u").textContent = $("v-umid").textContent === "--" ? "--" : $("v-umid").textContent + "%";
+    var d = parseFloat(t);
+    $("g-dif").textContent = (isNaN(d) || climaFora === null) ? "--" : ((d - climaFora >= 0 ? "+" : "") + (d - climaFora).toFixed(1) + "°");
+    $("s-alertas").innerHTML = $("alertas").innerHTML;
+    $("s-n").textContent = $("n-alertas").textContent;
+  }
+
+  // ---- mídia (Google Drive, tocada pelo PC) ----------------------------------
+
+  var midia = { cat: "filmes", pilha: [], estado: null };
+  var NOMES_CAT = { filmes: "Filmes", series: "Séries", musica: "Música", tv: "TV ao vivo", tvs: "TVs", config: "Nuvem" };
+
+  function midiaAbas() {
+    todos("#midia-abas button").forEach(function (b) {
+      b.className = "casa-aba" + (b.getAttribute("data-cat") === midia.cat ? " ativa" : "");
+    });
+  }
+
+  function midiaMsg(texto) {
+    var el = $("midia-vazio");
+    el.textContent = texto || "";
+    esconder(el, !texto);
+  }
+
+  function midiaAbrir() {
+    pedir("GET", "/api/midia/estado", null, function (e, j) {
+      midia.estado = e ? { configurado: false } : j;
+      midiaAba(midia.estado.configurado || midia.cat === "tvs" ? midia.cat : "config");
+    });
+  }
+
+  function midiaAba(cat) {
+    midia.cat = cat;
+    midia.pilha = [];
+    midiaAbas();
+    $("midia-itens").innerHTML = "";
+    midiaMsg("");
+    esconder($("midia-config"), cat !== "config");
+    esconder($("midia-lista"), cat === "config");
+    esconder($("midia-voltar"), true);
+    $("midia-caminho").textContent = NOMES_CAT[cat];
+    if (cat === "config") {
+      $("drive-status").textContent = midia.estado && midia.estado.configurado
+        ? "Conectado. Para trocar a pasta ou a chave, preencha e salve de novo." : "Não conectado ainda.";
+    } else if (cat === "tvs") {
+      midiaMsg("Controle de TVs (ligar, desligar, volume) depende da integração com a Alexa ou da rede da TV. Ainda não está ligado; quando estiver, os aparelhos aparecem aqui.");
+    } else if (!midia.estado || !midia.estado.configurado) {
+      midiaMsg("Google Drive ainda não conectado. Toque em Nuvem para configurar.");
+    } else if (cat === "tv") {
+      midiaTv();
+    } else {
+      midiaListar("");
+    }
+  }
+
+  function midiaItem(rotulo, nome, toca, onclick) {
+    var li = document.createElement("li");
+    li.setAttribute("data-toca", toca ? "true" : "false");
+    var b = document.createElement("b");
+    b.textContent = nome;
+    var sp = document.createElement("span");
+    sp.textContent = rotulo;
+    li.appendChild(b);
+    li.appendChild(sp);
+    li.addEventListener("click", onclick);
+    $("midia-itens").appendChild(li);
+  }
+
+  function midiaListar(pasta) {
+    midiaMsg("carregando…");
+    $("midia-itens").innerHTML = "";
+    pedir("GET", "/api/midia/lista" + (pasta ? "?pasta=" + encodeURIComponent(pasta) : ""), null, function (e, j) {
+      if (e) { midiaMsg(e.message); return; }
+      var itens = j.itens || [];
+      if (j.raiz) {
+        // organização: na raiz mostra só as pastas da categoria escolhida
+        itens = itens.filter(function (i) {
+          if (i.pasta) return i.categoria === midia.cat || (midia.cat === "filmes" && i.categoria === "outros");
+          return midia.cat === "filmes" ? i.tipo === "video" : (midia.cat === "musica" ? i.tipo === "audio" : false);
+        });
+      } else if (midia.cat === "musica") {
+        itens = itens.filter(function (i) { return i.pasta || i.tipo === "audio"; });
+      } else {
+        itens = itens.filter(function (i) { return i.pasta || i.tipo === "video"; });
+      }
+      midiaMsg(itens.length ? "" : "Nada por aqui ainda. Coloque arquivos na pasta do Drive.");
+      esconder($("midia-voltar"), !midia.pilha.length);
+      itens.forEach(function (i) {
+        if (i.pasta) {
+          midiaItem("PASTA", i.nome, true, function () { midia.pilha.push(pasta); midiaListar(i.id); });
+        } else {
+          midiaItem(i.toca ? "TOCAR" : "PRECISA CONVERTER", i.nome.replace(/\.[A-Za-z0-9]{2,4}$/, ""), i.toca, function () {
+            if (!i.toca) { aviso("Este formato não toca no tablet ainda (conversão no PC é a fase 2).", "erro"); return; }
+            midiaTocar(i.nome, "/api/midia/stream/" + i.id, i.tipo === "audio");
+          });
+        }
+      });
+    });
+  }
+
+  function midiaTv() {
+    midiaMsg("carregando canais…");
+    pedir("GET", "/api/midia/tv", null, function (e, j) {
+      if (e) { midiaMsg(e.message); return; }
+      var cs = j.canais || [];
+      midiaMsg(cs.length ? "" : "A lista de TV está vazia.");
+      cs.forEach(function (c) {
+        midiaItem("AO VIVO", c.nome, true, function () { midiaTocar(c.nome, c.url, false); });
+      });
+    });
+  }
+
+  function midiaTocar(nome, url, audio) {
+    var area = $("player-area");
+    area.innerHTML = "";
+    var m = document.createElement(audio ? "audio" : "video");
+    m.controls = true;
+    m.autoplay = true;
+    m.setAttribute("preload", "auto");
+    m.src = url;
+    m.addEventListener("error", function () { aviso("Não consegui tocar. Pode ser formato ou o Drive recusou o arquivo.", "erro"); });
+    area.appendChild(m);
+    $("player-nome").textContent = nome;
+    esconder($("midia-player"), false);
+  }
+
+  function midiaFecharPlayer() {
+    var area = $("player-area");
+    var m = area.firstChild;
+    if (m) { try { m.pause(); m.removeAttribute("src"); m.load(); } catch (e) {} }
+    area.innerHTML = "";
+    esconder($("midia-player"), true);
+  }
+
+  todos("#midia-abas button").forEach(function (b) {
+    b.addEventListener("click", function () { midiaAba(b.getAttribute("data-cat")); });
+  });
+  $("midia-voltar").addEventListener("click", function () {
+    var anterior = midia.pilha.pop();
+    midiaListar(anterior || "");
+    if (!midia.pilha.length) esconder($("midia-voltar"), true);
+  });
+  $("player-fechar").addEventListener("click", midiaFecharPlayer);
+  $("drive-salvar").addEventListener("click", function () {
+    var corpo = {};
+    var pasta = $("drive-pasta").value.replace(/^\s+|\s+$/g, "");
+    var chave = $("drive-chave").value.replace(/^\s+|\s+$/g, "");
+    var tv = $("drive-tv").value.replace(/^\s+|\s+$/g, "");
+    if (pasta) corpo.pasta = pasta;
+    if (chave) corpo.chave = chave;
+    if (tv) corpo.tv = tv;
+    acao(this, "POST", "/api/midia/config", corpo, "Nuvem salva");
+    $("drive-chave").value = "";
+    setTimeout(midiaAbrir, 800);
+  });
+
+  // ---- mais ------------------------------------------------------------------
+
+  $("mais-recarregar").addEventListener("click", function () { location.reload(); });
+  $("mais-tela").addEventListener("click", function () {
+    var d = document.documentElement;
+    var f = d.requestFullscreen || d.webkitRequestFullscreen || d.webkitRequestFullScreen;
+    if (f) { try { f.call(d); } catch (e) {} } else aviso("Este navegador não tem tela cheia.", "erro");
   });
 
   // ---- início -----------------------------------------------------------------
