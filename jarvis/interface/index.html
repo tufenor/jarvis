@@ -81,7 +81,13 @@
     <section class="tela" id="t-luz" aria-label="Casa" hidden>
       <div class="casa-topo fx centro-v">
         <div class="casas fx f1" id="casas"></div>
+        <button type="button" class="add-casa" id="edit-casa" title="Editar casa">editar</button>
         <button type="button" class="add-casa" id="add-casa" title="Adicionar casa">+ casa</button>
+      </div>
+
+      <div class="editar-casa fx centro-v" id="editar-casa" hidden>
+        <input type="text" class="campo f1" id="nome-casa" maxlength="24" aria-label="Nome da casa">
+        <span id="apagar-casa"></span>
       </div>
 
       <div class="grade fx">
@@ -92,6 +98,7 @@
       </div>
 
       <div class="comodos" id="comodos"></div>
+      <button type="button" class="botao" id="add-comodo" hidden>+ cômodo</button>
 
       <!-- Luz real do quarto (placa ESP32). Movida para dentro do cômodo pelo JS. -->
       <div id="luz-real" hidden>

@@ -531,49 +531,150 @@
     }
   }
 
+  var editando = false;
+
+  function iconeDoNome(nome) {
+    var n = String(nome || "").toLowerCase();
+    if (n.indexOf("banh") >= 0 || n.indexOf("lavabo") >= 0) return "banho";
+    if (n.indexOf("cozinha") >= 0) return "cozinha";
+    if (n.indexOf("servi") >= 0 || n.indexOf("lavand") >= 0) return "lavanderia";
+    if (n.indexOf("sala") >= 0) return "sofa";
+    return "cama";
+  }
+
+  function temReal(c) {
+    for (var k = 0; k < c.disp.length; k++) if (c.disp[k].real) return true;
+    return false;
+  }
+
+  function el(tag, cls, texto) {
+    var e = document.createElement(tag);
+    if (cls) e.className = cls;
+    if (texto != null) e.textContent = texto;
+    return e;
+  }
+
+  // botão de apagar com duas batidas (sem confirm(): o WebView antigo trava com diálogos)
+  function botaoApagar(rotulo, ao) {
+    var b = el("button", "x", rotulo);
+    b.type = "button";
+    var t = null;
+    b.addEventListener("click", function () {
+      if (b.getAttribute("data-certeza") === "1") { clearTimeout(t); ao(); return; }
+      b.setAttribute("data-certeza", "1");
+      b.textContent = "apagar?";
+      t = setTimeout(function () { b.removeAttribute("data-certeza"); b.textContent = rotulo; }, 3000);
+    });
+    return b;
+  }
+
   function renderComodos() {
     var alvo = $("comodos");
     // tira a luz real de dentro dos cômodos antes de limpar, senão ela some do documento
     var real0 = $("luz-real");
     if (real0) { real0.setAttribute("hidden", ""); $("t-luz").appendChild(real0); }
     alvo.textContent = "";
-    var lista = (casas[casaAtual] || {}).comodos || [];
-    for (var i = 0; i < lista.length; i++) {
-      var c = lista[i];
-      var card = document.createElement("div");
-      card.className = "comodo cartao";
-      var cab = document.createElement("p");
-      cab.className = "comodo-tit";
-      cab.innerHTML = '<svg viewBox="0 0 24 24" width="20" height="20" aria-hidden="true"><path d="' +
-        (ICO_COMODO[c.icone] || ICO_COMODO.cama) + '" fill="currentColor"/></svg>' +
-        '<span>' + c.nome + '</span>';
-      card.appendChild(cab);
-      for (var k = 0; k < c.disp.length; k++) {
-        var d = c.disp[k];
-        if (d.real) {
-          var real = $("luz-real");
-          real.removeAttribute("hidden");
-          var et = document.createElement("span");
-          et.className = "disp-rot";
-          et.textContent = d.n;
-          card.appendChild(et);
-          card.appendChild(real);
-        } else {
-          var linha = document.createElement("div");
-          linha.className = "disp fx centro-v";
-          var nome = document.createElement("span");
-          nome.className = "disp-nome f1";
-          nome.textContent = d.n;
-          var tag = document.createElement("span");
-          tag.className = "disp-tag";
-          tag.textContent = "não conectado";
-          linha.appendChild(nome);
-          linha.appendChild(tag);
-          card.appendChild(linha);
-        }
+    var casa = casas[casaAtual] || { nome: "", comodos: [] };
+    var lista = casa.comodos || [];
+
+    esconder($("editar-casa"), !editando);
+    esconder($("add-comodo"), !editando);
+    $("edit-casa").className = "add-casa" + (editando ? " ligado" : "");
+    $("edit-casa").textContent = editando ? "pronto" : "editar";
+
+    if (editando) {
+      var nomeCasa = $("nome-casa");
+      nomeCasa.value = casa.nome;
+      $("apagar-casa").textContent = "";
+      if (casas.length > 1) {
+        $("apagar-casa").appendChild(botaoApagar("apagar casa", function () {
+          casas.splice(casaAtual, 1);
+          casaAtual = 0;
+          salvarCasas(); renderCasas(); renderComodos();
+        }));
       }
-      alvo.appendChild(card);
     }
+
+    for (var i = 0; i < lista.length; i++) {
+      (function (i) {
+        var c = lista[i];
+        var card = el("div", "comodo cartao");
+        var cab = el("p", "comodo-tit");
+        cab.innerHTML = '<svg viewBox="0 0 24 24" width="20" height="20" aria-hidden="true"><path d="' +
+          (ICO_COMODO[c.icone] || ICO_COMODO.cama) + '" fill="currentColor"/></svg>';
+        if (editando) {
+          var campo = el("input", "campo f1");
+          campo.type = "text";
+          campo.maxLength = 24;
+          campo.value = c.nome;
+          campo.setAttribute("aria-label", "Nome do cômodo");
+          campo.addEventListener("change", function () {
+            c.nome = campo.value.replace(/^\s+|\s+$/g, "") || c.nome;
+            c.icone = iconeDoNome(c.nome);
+            salvarCasas(); renderComodos();
+          });
+          cab.appendChild(campo);
+          if (!temReal(c)) {
+            cab.appendChild(botaoApagar("×", function () {
+              lista.splice(i, 1); salvarCasas(); renderComodos();
+            }));
+          }
+        } else {
+          cab.appendChild(el("span", null, c.nome));
+        }
+        card.appendChild(cab);
+
+        for (var k = 0; k < c.disp.length; k++) {
+          (function (k) {
+            var d = c.disp[k];
+            if (d.real) {
+              var real = $("luz-real");
+              real.removeAttribute("hidden");
+              card.appendChild(el("span", "disp-rot", d.n));
+              card.appendChild(real);
+            } else {
+              var linha = el("div", "disp fx centro-v");
+              linha.appendChild(el("span", "disp-nome f1", d.n));
+              if (editando) {
+                linha.appendChild(botaoApagar("×", function () {
+                  c.disp.splice(k, 1); salvarCasas(); renderComodos();
+                }));
+              } else {
+                linha.appendChild(el("span", "disp-tag", "não conectado"));
+              }
+              card.appendChild(linha);
+            }
+          })(k);
+        }
+
+        if (editando) {
+          var novo = el("div", "disp fx centro-v");
+          var entrada = el("input", "campo f1");
+          entrada.type = "text";
+          entrada.maxLength = 24;
+          entrada.placeholder = "novo item (ex.: Ventilador)";
+          var mais = el("button", "x mais", "+");
+          mais.type = "button";
+          mais.addEventListener("click", function () {
+            var n = entrada.value.replace(/^\s+|\s+$/g, "");
+            if (!n) return;
+            c.disp.push({ n: n });
+            salvarCasas(); renderComodos();
+          });
+          novo.appendChild(entrada);
+          novo.appendChild(mais);
+          card.appendChild(novo);
+        }
+        alvo.appendChild(card);
+      })(i);
+    }
+  }
+
+  function semLuzReal(lista) {
+    for (var i = 0; i < lista.length; i++) {
+      for (var k = 0; k < lista[i].disp.length; k++) delete lista[i].disp[k].real;
+    }
+    return lista;
   }
 
   function iniciarCasa() {
@@ -582,10 +683,25 @@
     renderComodos();
     $("add-casa").addEventListener("click", function () {
       var nome = "Casa " + (casas.length + 1);
-      casas.push({ nome: nome, comodos: comodosPadrao() });
+      // a luz real (placa ESP32) pertence só à primeira casa
+      casas.push({ nome: nome, comodos: semLuzReal(comodosPadrao()) });
       casaAtual = casas.length - 1;
+      editando = true;
       salvarCasas();
       renderCasas();
+      renderComodos();
+    });
+    $("edit-casa").addEventListener("click", function () {
+      editando = !editando;
+      renderComodos();
+    });
+    $("nome-casa").addEventListener("change", function () {
+      var n = $("nome-casa").value.replace(/^\s+|\s+$/g, "");
+      if (n) { casas[casaAtual].nome = n; salvarCasas(); renderCasas(); }
+    });
+    $("add-comodo").addEventListener("click", function () {
+      casas[casaAtual].comodos.push({ nome: "Novo cômodo", icone: "cama", disp: [{ n: "Luz" }] });
+      salvarCasas();
       renderComodos();
     });
   }
