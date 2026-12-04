@@ -4,16 +4,16 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1, user-scalable=no">
   <title>J.A.R.V.I.S.</title>
-  <meta name="theme-color" content="#05070a">
+  <meta name="theme-color" content="#0b1220">
   <link rel="stylesheet" href="/interface/estilo.css">
 </head>
 <body data-estado="repouso">
 
-  <header class="topo">
-    <div class="marca">J.A.R.V.I.S.<span id="versao"></span></div>
-    <ul class="chips" aria-label="Conexões">
-      <li class="chip" id="chip-servidor" data-ok="false">SERVIDOR</li>
-      <li class="chip" id="chip-placa" data-ok="false">PLACA</li>
+  <header class="topo fx centro-v">
+    <div class="marca f1">J.A.R.V.I.S.<span id="versao" hidden></span></div>
+    <ul class="chips fx" aria-label="Conexões">
+      <li class="chip" id="chip-servidor" data-ok="false">PC</li>
+      <li class="chip" id="chip-placa" data-ok="false">CASA</li>
       <li class="chip" id="chip-voz" data-ok="false">VOZ</li>
     </ul>
     <time class="hora" id="hora">--:--</time>
@@ -21,77 +21,152 @@
 
   <main class="telas">
 
-    <section class="tela" id="t-inicio" aria-label="Início">
-      <div class="nucleo"><i class="anel a1" aria-hidden="true"></i><i class="anel a2" aria-hidden="true"></i><b class="centro" id="estado" role="status" aria-live="polite">REPOUSO</b></div>
-      <p class="detalhe" id="detalhe">aguardando conexão</p>
-      <div class="ambiente">
-        <div class="card"><b id="v-temp">--</b><span>TEMP °C</span></div>
-        <div class="card"><b id="v-umid">--</b><span>UMIDADE %</span></div>
-        <div class="card"><b id="v-mov">--</b><span>MOVIMENTO</span></div>
-        <div class="card"><b id="v-led">--</b><span>LUZ</span></div>
+    <!-- INÍCIO: relógio, clima, voz e atalhos da casa -->
+    <section class="tela inicio" id="t-inicio" aria-label="Início">
+      <div class="ini-topo fx">
+        <div class="ini-esq f1 fx fx-col">
+          <p class="saudacao" id="saudacao">Olá</p>
+          <p class="relogio" id="relogio">--:--</p>
+          <p class="data" id="data-hoje">&nbsp;</p>
+
+          <div class="clima cartao fx centro-v" id="clima">
+            <span class="clima-icone" id="clima-icone" aria-hidden="true"></span>
+            <div class="clima-temp" id="clima-temp">--°</div>
+            <div class="clima-info f1">
+              <b id="clima-cond">Clima</b>
+              <span id="clima-local">carregando…</span>
+              <span id="clima-extra"></span>
+            </div>
+          </div>
+        </div>
+
+        <div class="ini-dir fx fx-col centro-v">
+          <button type="button" class="orbe" id="orbe" aria-describedby="estado">
+            <i class="anel a1" aria-hidden="true"></i>
+            <i class="anel a2" aria-hidden="true"></i>
+            <i class="anel a3" aria-hidden="true"></i>
+            <span class="orbe-nucleo" aria-hidden="true">
+              <svg viewBox="0 0 24 24" width="40" height="40"><path d="M12 15a3 3 0 0 0 3-3V6a3 3 0 1 0-6 0v6a3 3 0 0 0 3 3zm5-3a5 5 0 0 1-10 0H5a7 7 0 0 0 6 6.92V21h2v-2.08A7 7 0 0 0 19 12h-2z" fill="currentColor"/></svg>
+            </span>
+          </button>
+          <p class="orbe-estado" id="estado" role="status" aria-live="polite">REPOUSO</p>
+          <p class="orbe-dica" id="detalhe">Toque para falar</p>
+          <dl class="conversa">
+            <div><dt id="rotulo-fala">VOCÊ</dt><dd id="ultima-fala">—</dd></div>
+            <div><dt>JARVIS</dt><dd id="ultima-resposta">—</dd></div>
+          </dl>
+        </div>
       </div>
-      <dl class="falas">
-        <div><dt id="rotulo-fala">VOCÊ</dt><dd id="ultima-fala">—</dd></div>
-        <div><dt>JARVIS</dt><dd id="ultima-resposta">—</dd></div>
-      </dl>
+
+      <div class="atalhos fx">
+        <button type="button" class="atalho f1" data-ir="luz">
+          <span class="atalho-rot">LUZ</span><b id="v-led">--</b>
+        </button>
+        <button type="button" class="atalho f1" data-ir="luz">
+          <span class="atalho-rot">QUARTO</span><b><span id="v-temp">--</span>°</b>
+        </button>
+        <button type="button" class="atalho f1" data-ir="luz">
+          <span class="atalho-rot">UMIDADE</span><b><span id="v-umid">--</span>%</b>
+        </button>
+        <button type="button" class="atalho f1" data-ir="luz">
+          <span class="atalho-rot">MOVIMENTO</span><b id="v-mov">--</b>
+        </button>
+        <button type="button" class="atalho f1 destaque" data-ir="money">
+          <span class="atalho-rot">MONEY AI</span><b>ABRIR</b>
+        </button>
+      </div>
     </section>
 
-    <section class="tela" id="t-luz" aria-label="Luz" hidden>
-      <h2 class="titulo">LUZ DO QUARTO</h2>
-      <div class="grade-3">
-        <button type="button" class="botao" data-acao="luz_ligar">LIGAR</button>
-        <button type="button" class="botao" data-acao="luz_desligar">DESLIGAR</button>
-        <button type="button" class="botao" data-acao="luz_auto">AUTOMÁTICO</button>
+    <!-- CASA: luz e ambiente -->
+    <section class="tela" id="t-luz" aria-label="Casa" hidden>
+      <h2 class="titulo">CASA</h2>
+      <div class="cartao">
+        <p class="cartao-tit">Luz do quarto <span class="estado-luz" id="v-led-casa">--</span></p>
+        <div class="grade fx">
+          <button type="button" class="botao f1" data-acao="luz_ligar">LIGAR</button>
+          <button type="button" class="botao f1" data-acao="luz_desligar">DESLIGAR</button>
+          <button type="button" class="botao f1" data-acao="luz_auto">AUTOMÁTICO</button>
+        </div>
+        <p class="motivo" id="motivo-luz" hidden></p>
       </div>
-      <p class="motivo" id="motivo-luz" hidden></p>
+      <div class="grade fx">
+        <div class="cartao mini f1"><span>TEMPERATURA</span><b id="c-temp">--</b></div>
+        <div class="cartao mini f1"><span>UMIDADE</span><b id="c-umid">--</b></div>
+        <div class="cartao mini f1"><span>MOVIMENTO</span><b id="c-mov">--</b></div>
+        <div class="cartao mini f1"><span>ALEXA</span><b id="c-alexa">--</b></div>
+      </div>
     </section>
 
-    <section class="tela" id="t-voz" aria-label="Voz e comandos" hidden>
-      <h2 class="titulo">VOZ E COMANDOS</h2>
-      <div class="grade-2">
-        <button type="button" class="botao destaque" id="btn-ouvir">OUVIR</button>
-        <button type="button" class="botao critico" id="btn-parar">PARAR</button>
+    <!-- VOZ: falar, escrever e configurar -->
+    <section class="tela" id="t-voz" aria-label="Voz" hidden>
+      <div class="voz fx">
+        <div class="voz-esq f1">
+          <h2 class="titulo">FALAR COM O JARVIS</h2>
+          <div class="grade fx">
+            <button type="button" class="botao destaque f1" id="btn-ouvir">OUVIR</button>
+            <button type="button" class="botao critico f1" id="btn-parar">PARAR</button>
+          </div>
+          <p class="motivo" id="motivo-voz" hidden></p>
+          <form id="form-comando" class="comando fx" autocomplete="off">
+            <input class="f1" id="entrada" name="texto" type="text" maxlength="500" placeholder="Escreva um comando">
+            <button type="submit" class="botao" id="btn-enviar">ENVIAR</button>
+          </form>
+          <div class="rapidos">
+            <button type="button" class="chip-acao" data-comando="Como está a casa agora?">Como está a casa?</button>
+            <button type="button" class="chip-acao" data-comando="Que horas são?">Que horas são?</button>
+            <button type="button" class="chip-acao" data-comando="Me dá o resumo do dia.">Resumo do dia</button>
+            <button type="button" class="chip-acao" data-comando="Como está o clima hoje?">Clima de hoje</button>
+          </div>
+          <p class="motivo" id="motivo-comando" hidden></p>
+        </div>
+
+        <div class="voz-dir cartao">
+          <p class="cartao-tit">Configurações de voz</p>
+          <p class="rotulo">MICROFONE</p>
+          <ul class="opcoes" id="lista-mics"><li class="vazio">carregando…</li></ul>
+          <p class="rotulo">VOZES RECONHECIDAS</p>
+          <p class="valor" id="v-vozes">--</p>
+          <p class="rotulo">CIDADE DO CLIMA</p>
+          <form id="form-cidade" class="comando fx" autocomplete="off">
+            <input class="f1" id="cidade" type="text" maxlength="80" placeholder="Automático pelo IP">
+            <button type="submit" class="botao pequeno">SALVAR</button>
+          </form>
+        </div>
       </div>
-      <p class="motivo" id="motivo-voz" hidden></p>
-      <form id="form-comando" class="comando" autocomplete="off">
-        <input id="entrada" name="texto" type="text" maxlength="500" placeholder="Escreva um comando">
-        <button type="submit" class="botao" id="btn-enviar">ENVIAR</button>
-      </form>
-      <div class="rapidos">
-        <button type="button" class="chip-acao" data-comando="Como está a casa agora?">COMO ESTÁ A CASA</button>
-        <button type="button" class="chip-acao" data-comando="Que horas são?">HORA</button>
-        <button type="button" class="chip-acao" data-comando="Me dá o resumo do dia.">RESUMO DO DIA</button>
-      </div>
-      <p class="motivo" id="motivo-comando" hidden></p>
     </section>
 
+    <!-- MONEY AI -->
     <section class="tela" id="t-money" aria-label="Money AI" hidden>
-      <h2 class="titulo">MONEY AI</h2>
-      <div id="money-sem" class="vazio">
+      <div id="money-sem" class="cartao vazio">
         <p><b>NÃO CONECTADO</b></p>
-        <p id="money-motivo">Falta informar a URL da versão web do Money AI nas configurações do painel.</p>
+        <p id="money-motivo">O endereço da versão web do Money AI ainda não foi configurado.</p>
       </div>
       <iframe id="money-frame" title="Money AI" hidden></iframe>
     </section>
 
+    <!-- SISTEMA -->
     <section class="tela" id="t-sistema" aria-label="Sistema" hidden>
-      <h2 class="titulo">SISTEMA</h2>
-      <dl class="metricas">
-        <div><dt>CPU</dt><dd><span class="barra"><i id="b-cpu"></i></span><span id="v-cpu">--</span></dd></div>
-        <div><dt>MEMÓRIA</dt><dd><span class="barra"><i id="b-mem"></i></span><span id="v-mem">--</span></dd></div>
-        <div><dt>ENERGIA</dt><dd id="v-energia">--</dd></div>
-        <div><dt>LIGADO HÁ</dt><dd id="v-uptime">--</dd></div>
-        <div><dt>ÚLTIMO CONTATO</dt><dd id="v-contato">--</dd></div>
-        <div><dt>VOZES</dt><dd id="v-vozes">--</dd></div>
-      </dl>
+      <form id="form-anon" class="comando fx" autocomplete="off">
+        <span class="prompt">$</span>
+        <input class="f1" id="entrada-anon" type="text" maxlength="500" placeholder="comando para o JARVIS">
+      </form>
+      <p class="term-resp" id="anon-resp"></p>
+      <p class="term-linha">anonymous@jarvis:~$ <b>status</b></p>
+      <div class="grade fx">
+        <div class="cartao mini f1"><span>CPU</span><b id="v-cpu">--</b><i class="barra"><i id="b-cpu"></i></i></div>
+        <div class="cartao mini f1"><span>MEMÓRIA</span><b id="v-mem">--</b><i class="barra"><i id="b-mem"></i></i></div>
+        <div class="cartao mini f1"><span>ENERGIA</span><b id="v-energia">--</b></div>
+        <div class="cartao mini f1"><span>LIGADO HÁ</span><b id="v-uptime">--</b></div>
+        <div class="cartao mini f1"><span>PLACA VISTA</span><b id="v-contato">--</b></div>
+      </div>
       <h2 class="titulo">DISPOSITIVOS</h2>
       <ul class="dispositivos" id="dispositivos">
-        <li data-disp="servidor"><b>SERVIDOR</b><span>—</span></li>
-        <li data-disp="placa"><b>PLACA ESP32</b><span>—</span></li>
-        <li data-disp="cerebro"><b>CÉREBRO</b><span>—</span></li>
-        <li data-disp="microfone"><b>MICROFONE</b><span>—</span></li>
-        <li data-disp="alexa"><b>ALEXA</b><span>—</span></li>
-        <li data-disp="money"><b>MONEY AI</b><span>—</span></li>
+        <li data-disp="servidor"><b>Servidor</b><span>—</span></li>
+        <li data-disp="placa"><b>Placa ESP32</b><span>—</span></li>
+        <li data-disp="cerebro"><b>Cérebro</b><span>—</span></li>
+        <li data-disp="microfone"><b>Microfone</b><span>—</span></li>
+        <li data-disp="alexa"><b>Alexa</b><span>—</span></li>
+        <li data-disp="money"><b>Money AI</b><span>—</span></li>
       </ul>
       <h2 class="titulo">ALERTAS <span id="n-alertas">0</span></h2>
       <ul class="alertas" id="alertas"></ul>
@@ -103,12 +178,17 @@
 
   <p class="aviso" id="aviso" role="status" aria-live="polite" hidden></p>
 
-  <nav class="menu" aria-label="Navegação">
-    <button type="button" class="ativo" data-tela="inicio" aria-current="page">INÍCIO</button>
-    <button type="button" data-tela="luz" aria-current="false">LUZ</button>
-    <button type="button" data-tela="voz" aria-current="false">VOZ</button>
-    <button type="button" data-tela="money" aria-current="false">MONEY</button>
-    <button type="button" data-tela="sistema" aria-current="false">SISTEMA</button>
+  <nav class="menu fx" aria-label="Navegação">
+    <button type="button" class="f1 ativo" data-tela="inicio" aria-current="page">
+      <svg viewBox="0 0 24 24" width="22" height="22" aria-hidden="true"><path d="M12 3 2 12h3v8h5v-5h4v5h5v-8h3z" fill="currentColor"/></svg>INÍCIO</button>
+    <button type="button" class="f1" data-tela="luz" aria-current="false">
+      <svg viewBox="0 0 24 24" width="22" height="22" aria-hidden="true"><path d="M9 21h6v-1H9v1zm3-19a7 7 0 0 0-4 12.74V17a1 1 0 0 0 1 1h6a1 1 0 0 0 1-1v-2.26A7 7 0 0 0 12 2z" fill="currentColor"/></svg>CASA</button>
+    <button type="button" class="f1" data-tela="voz" aria-current="false">
+      <svg viewBox="0 0 24 24" width="22" height="22" aria-hidden="true"><path d="M12 15a3 3 0 0 0 3-3V6a3 3 0 1 0-6 0v6a3 3 0 0 0 3 3zm5-3a5 5 0 0 1-10 0H5a7 7 0 0 0 6 6.92V21h2v-2.08A7 7 0 0 0 19 12h-2z" fill="currentColor"/></svg>VOZ</button>
+    <button type="button" class="f1" data-tela="money" aria-current="false">
+      <svg viewBox="0 0 24 24" width="22" height="22" aria-hidden="true"><path d="M3 17h3v4H3zm5-6h3v10H8zm5 3h3v7h-3zm5-9h3v16h-3z" fill="currentColor"/></svg>MONEY</button>
+    <button type="button" class="f1 mascara" data-tela="sistema" aria-current="false" aria-label="Anônimos" title="Anônimos">
+      <svg viewBox="0 0 24 24" width="30" height="30" aria-hidden="true"><path d="M12 1C6.6 1 3 5.4 3 11v11.5h18V11c0-5.6-3.6-10-9-10z" fill="currentColor"/><path class="furo" d="M12 4.6c-3.1 0-5.2 2.4-5.2 5.8 0 3.7 2.3 7.1 5.2 8.2 2.9-1.1 5.2-4.5 5.2-8.2 0-3.4-2.1-5.8-5.2-5.8z"/><path d="M8.5 10.3c.8-.8 2-.8 2.8 0-.8.7-2 .7-2.8 0zm4.2 0c.8-.8 2-.8 2.8 0-.8.7-2 .7-2.8 0z" fill="currentColor"/><path d="M9.4 14.1c1.7 1.2 3.5 1.2 5.2 0" stroke="currentColor" stroke-width="1" stroke-linecap="round" fill="none"/></svg></button>
   </nav>
 
   <script src="/interface/app.js"></script>

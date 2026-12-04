@@ -19,23 +19,47 @@
 
   // ---- relógio e telas ------------------------------------------------------
 
+  var DIAS = ["domingo", "segunda-feira", "terça-feira", "quarta-feira", "quinta-feira", "sexta-feira", "sábado"];
+  var MESES = ["janeiro", "fevereiro", "março", "abril", "maio", "junho", "julho",
+    "agosto", "setembro", "outubro", "novembro", "dezembro"];
+
+  function d2(n) { return (n < 10 ? "0" : "") + n; }
+
+  function esconder(el, sim) {
+    if (sim) el.setAttribute("hidden", "");
+    else el.removeAttribute("hidden");
+  }
+
   function relogio() {
-    $("hora").textContent = new Date().toLocaleTimeString("pt-BR", { hour: "2-digit", minute: "2-digit" });
+    var agora = new Date();
+    var hm = d2(agora.getHours()) + ":" + d2(agora.getMinutes());
+    $("hora").textContent = hm;
+    $("relogio").textContent = hm;
+    var dia = DIAS[agora.getDay()];
+    $("data-hoje").textContent = dia.charAt(0).toUpperCase() + dia.slice(1) + ", " + agora.getDate() + " de " + MESES[agora.getMonth()];
+    var h = agora.getHours();
+    $("saudacao").textContent = h < 5 ? "Boa madrugada" : h < 12 ? "Bom dia" : h < 18 ? "Boa tarde" : "Boa noite";
   }
   relogio();
   setInterval(relogio, 1000);
 
   function irPara(nome) {
     ["inicio", "luz", "voz", "money", "sistema"].forEach(function (t) {
-      $("t-" + t).hidden = t !== nome;
+      esconder($("t-" + t), t !== nome);
     });
     todos(".menu button").forEach(function (b) {
       var ativo = b.dataset.tela === nome;
-      b.classList.toggle("ativo", ativo);
+      b.className = b.className.replace(/\s*ativo/g, "") + (ativo ? " ativo" : "");
       b.setAttribute("aria-current", ativo ? "page" : "false");
     });
+    if (nome === "sistema") document.body.setAttribute("data-tema", "anon");
+    else document.body.removeAttribute("data-tema");
     if (nome === "money") abrirMoney();
+    if (nome === "voz") carregarMics();
   }
+  todos("[data-ir]").forEach(function (b) {
+    b.addEventListener("click", function () { irPara(b.dataset.ir); });
+  });
   todos(".menu button").forEach(function (b) {
     b.addEventListener("click", function () { irPara(b.dataset.tela); });
   });
@@ -46,9 +70,9 @@
     var el = $("aviso");
     el.textContent = texto;
     el.dataset.tipo = tipo || "";
-    el.hidden = false;
+    esconder(el, false);
     clearTimeout(avisoTimer);
-    avisoTimer = setTimeout(function () { el.hidden = true; }, 4000);
+    avisoTimer = setTimeout(function () { esconder(el, true); }, 4000);
   }
 
   // Requisição sem Promise nem fetch (WebView antigo do Tab 3 não tem).
@@ -91,7 +115,7 @@
 
   function caiu() {
     conectado = false;
-    chip("chip-servidor", false, "RECONECTANDO");
+    chip("chip-servidor", false, "PC");
     dispositivo("servidor", false, "RECONECTANDO");
     aplicarMotivos();
   }
@@ -148,7 +172,6 @@
 
   function duracao(s) {
     var h = Math.floor(s / 3600), m = Math.floor((s % 3600) / 60), seg = s % 60;
-    function d2(n) { return (n < 10 ? "0" : "") + n; }
     return d2(h) + ":" + d2(m) + ":" + d2(seg);
   }
 
@@ -175,20 +198,25 @@
     var nomeEstado = a.estado || "repouso";
     document.body.dataset.estado = nomeEstado;
     $("estado").textContent = NOMES_ESTADO[nomeEstado] || nomeEstado.toUpperCase();
-    $("detalhe").textContent = a.detalhe || "";
+    $("detalhe").textContent = a.detalhe || (nomeEstado === "repouso" ? "Toque para falar" : "");
     $("rotulo-fala").textContent = a.falante || "VOCÊ";
     $("ultima-fala").textContent = a.ultima_fala || "—";
     $("ultima-resposta").textContent = a.ultima_resposta || "—";
+    $("anon-resp").textContent = a.ultima_resposta ? "> " + a.ultima_resposta : "";
     $("versao").textContent = rec.voz ? " · VOZ ATIVA" : " · MODO TEXTO";
 
-    chip("chip-servidor", conectado, conectado ? "AO VIVO" : "RECONECTANDO");
-    chip("chip-placa", !!p.online, p.online ? "PLACA OK" : "PLACA OFF");
-    chip("chip-voz", ouvindoOk, ouvindoOk ? "VOZ OK" : "VOZ OFF");
+    chip("chip-servidor", conectado, "PC");
+    chip("chip-placa", !!p.online, "CASA");
+    chip("chip-voz", ouvindoOk, "VOZ");
 
     $("v-temp").textContent = p.online ? numero(p.temperatura, 0) : "--";
     $("v-umid").textContent = p.online ? numero(p.umidade, 0) : "--";
     $("v-mov").textContent = !p.online ? "--" : (p.movimento ? "SIM" : "NÃO");
     $("v-led").textContent = !p.online ? "--" : (p.led ? "ACESA" : "APAGADA");
+    $("v-led-casa").textContent = !p.online ? "PLACA OFFLINE" : (p.led ? "ACESA" : "APAGADA");
+    $("c-temp").textContent = p.online ? numero(p.temperatura, 1) + " °C" : "--";
+    $("c-umid").textContent = p.online ? numero(p.umidade, 0) + " %" : "--";
+    $("c-mov").textContent = !p.online ? "--" : (p.movimento ? "SIM" : "NÃO");
 
     barra("cpu", s.cpu);
     barra("mem", s.memoria);
@@ -203,6 +231,7 @@
     dispositivo("cerebro", !!r.cerebro.online, r.cerebro.online ? String(r.cerebro.nome || "ONLINE").toUpperCase() : "OFFLINE");
     dispositivo("microfone", !!rec.microfone, rec.microfone ? "ABERTO" : "DESLIGADO");
     var alexa = (r.integracoes || {}).alexa || {};
+    $("c-alexa").textContent = !alexa.configurada ? "—" : (alexa.conectada ? "ON" : "OFF");
     if (!alexa.configurada) dispositivo("alexa", false, "NÃO CONFIGURADA");
     else if (alexa.conectada) dispositivo("alexa", true, "CONECTADA");
     else dispositivo("alexa", "parcial", "SEM CONEXÃO");
@@ -260,7 +289,7 @@
   function mostrarMotivo(id, motivo) {
     var el = $(id);
     el.textContent = motivo || "";
-    el.hidden = !motivo;
+    esconder(el, !motivo);
   }
 
   function aplicarMotivos() {
@@ -278,6 +307,7 @@
     var motivoVoz = semConexao
       || (!rec.microfone ? "microfone não está aberto no PC" : "");
     motivoPara($("btn-ouvir"), motivoVoz);
+    $("orbe").dataset.motivo = motivoVoz || "";
     mostrarMotivo("motivo-voz", motivoVoz);
 
     var motivoCmd = semConexao
@@ -299,6 +329,107 @@
     });
   });
 
+  $("orbe").addEventListener("click", function () {
+    var motivo = this.dataset.motivo;
+    if (motivo) { aviso("Voz indisponível: " + motivo, "erro"); return; }
+    acao(this, "POST", "/api/escutar", null, "Ouvindo… pode falar");
+  });
+
+  // ---- configurações de voz: microfone ------------------------------------------
+
+  function carregarMics() {
+    pedir("GET", "/api/audio/microfones", null, function (e, j) {
+      var ul = $("lista-mics");
+      ul.textContent = "";
+      if (e) {
+        var li = document.createElement("li");
+        li.className = "vazio";
+        li.textContent = "Indisponível: " + e.message;
+        ul.appendChild(li);
+        return;
+      }
+      var nomes = (j.microfones || []).slice();
+      if (nomes.length > 1) nomes.push("multi");
+      if (!nomes.length) {
+        var v = document.createElement("li");
+        v.className = "vazio";
+        v.textContent = "Nenhum microfone encontrado no PC";
+        ul.appendChild(v);
+      }
+      nomes.forEach(function (nome) {
+        var li = document.createElement("li");
+        var b = document.createElement("button");
+        b.type = "button";
+        b.textContent = nome === "multi" ? "Todos os microfones (automático)" : nome;
+        var ativo = nome === "multi" ? j.modo === "multi" : (j.modo !== "multi" && j.selecionado === nome);
+        b.dataset.ativo = ativo ? "true" : "false";
+        b.addEventListener("click", function () {
+          acao(b, "POST", "/api/audio/microfone", { nome: nome }, "Microfone alterado");
+          setTimeout(carregarMics, 800);
+        });
+        li.appendChild(b);
+        ul.appendChild(li);
+      });
+    });
+  }
+
+  // ---- clima ------------------------------------------------------------------------
+
+  var ICONES = {
+    sol: '<svg viewBox="0 0 64 64"><circle cx="32" cy="32" r="12" fill="#ffb648"/><g stroke="#ffb648" stroke-width="4" stroke-linecap="round"><path d="M32 6v7M32 51v7M6 32h7M51 32h7M13.6 13.6l5 5M45.4 45.4l5 5M13.6 50.4l5-5M45.4 18.6l5-5"/></g></svg>',
+    lua: '<svg viewBox="0 0 64 64"><path d="M40 10a22 22 0 1 0 14 34A18 18 0 0 1 40 10z" fill="#c9d4e2"/></svg>',
+    parcial: '<svg viewBox="0 0 64 64"><circle cx="24" cy="24" r="10" fill="#ffb648"/><path d="M22 50h26a10 10 0 0 0 0-20 14 14 0 0 0-27 4 8 8 0 0 0 1 16z" fill="#c9d4e2"/></svg>',
+    nuvem: '<svg viewBox="0 0 64 64"><path d="M18 48h30a11 11 0 0 0 0-22 15 15 0 0 0-29 4 9 9 0 0 0-1 18z" fill="#c9d4e2"/></svg>',
+    chuva: '<svg viewBox="0 0 64 64"><path d="M18 40h30a11 11 0 0 0 0-22 15 15 0 0 0-29 4 9 9 0 0 0-1 18z" fill="#c9d4e2"/><g stroke="#3fa9e6" stroke-width="4" stroke-linecap="round"><path d="M22 46l-3 8M33 46l-3 8M44 46l-3 8"/></g></svg>',
+    tempestade: '<svg viewBox="0 0 64 64"><path d="M18 38h30a11 11 0 0 0 0-22 15 15 0 0 0-29 4 9 9 0 0 0-1 18z" fill="#9fb0c4"/><path d="M34 40l-8 12h7l-3 10 10-14h-7l3-8z" fill="#ffb648"/></svg>',
+    neblina: '<svg viewBox="0 0 64 64"><g stroke="#c9d4e2" stroke-width="4" stroke-linecap="round"><path d="M12 24h40M8 34h44M14 44h36"/></g></svg>'
+  };
+
+  function iconeClima(codigo, dia) {
+    if (codigo === 0 || codigo === 1) return dia === false ? ICONES.lua : ICONES.sol;
+    if (codigo === 2) return ICONES.parcial;
+    if (codigo === 3) return ICONES.nuvem;
+    if (codigo === 45 || codigo === 48) return ICONES.neblina;
+    if (codigo >= 95) return ICONES.tempestade;
+    if (codigo >= 51) return ICONES.chuva;
+    return ICONES.nuvem;
+  }
+
+  function carregarClima() {
+    pedir("GET", "/api/clima", null, function (e, j) {
+      if (e) {
+        $("clima-cond").textContent = "Clima indisponível";
+        $("clima-local").textContent = e.message;
+        $("clima-extra").textContent = "";
+        return;
+      }
+      $("clima-icone").innerHTML = iconeClima(j.codigo, j.dia);
+      $("clima-temp").textContent = Math.round(j.temperatura) + "°";
+      $("clima-cond").textContent = j.condicao || "";
+      $("clima-local").textContent = j.cidade || "";
+      $("clima-extra").textContent = "Mín " + Math.round(j.minima) + "° · Máx " + Math.round(j.maxima) +
+        "° · Umidade " + Math.round(j.umidade) + "%";
+      if (!$("cidade").value && j.cidade_fixa) $("cidade").value = j.cidade_fixa;
+    });
+  }
+
+  $("form-anon").addEventListener("submit", function (ev) {
+    ev.preventDefault();
+    var campo = $("entrada-anon");
+    var texto = campo.value.replace(/^\s+|\s+$/g, "");
+    if (!texto) return;
+    campo.value = "";
+    $("anon-resp").textContent = "> enviando: " + texto;
+    acao(campo, "POST", "/api/comando", { texto: texto }, "Comando enviado");
+  });
+
+  $("form-cidade").addEventListener("submit", function (ev) {
+    ev.preventDefault();
+    var botao = this.querySelector("button");
+    acao(botao, "POST", "/api/clima/cidade", { cidade: $("cidade").value.replace(/^\s+|\s+$/g, "") }, "Cidade do clima salva");
+    setTimeout(carregarClima, 1500);
+  });
+
   $("btn-ouvir").addEventListener("click", function () {
     if (this.disabled) return;
     acao(this, "POST", "/api/escutar", null, "Ouvindo");
@@ -316,7 +447,7 @@
   $("form-comando").addEventListener("submit", function (ev) {
     ev.preventDefault();
     var entrada = $("entrada");
-    var texto = entrada.value.trim();
+    var texto = entrada.value.replace(/^\s+|\s+$/g, "");
     if (!texto || $("btn-enviar").disabled) return;
     entrada.value = "";
     enviarComando(texto, $("btn-enviar"));
@@ -334,13 +465,13 @@
   var frameCarregado = false;
   function abrirMoney() {
     if (!MONEY_URL) {
-      $("money-sem").hidden = false;
-      $("money-frame").hidden = true;
+      esconder($("money-sem"), false);
+      esconder($("money-frame"), true);
       $("money-motivo").textContent = "O endereço da versão web do Money AI ainda não foi configurado.";
       return;
     }
-    $("money-sem").hidden = true;
-    $("money-frame").hidden = false;
+    esconder($("money-sem"), true);
+    esconder($("money-frame"), false);
     if (!frameCarregado) {
       $("money-frame").src = MONEY_URL;
       frameCarregado = true;
@@ -351,4 +482,6 @@
 
   aplicarMotivos();
   conectar();
+  carregarClima();
+  setInterval(carregarClima, 15 * 60 * 1000);
 })();
