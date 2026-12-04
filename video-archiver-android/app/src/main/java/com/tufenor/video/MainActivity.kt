@@ -48,6 +48,12 @@ import org.json.JSONArray
 import org.json.JSONObject
 import android.widget.Toast
 import android.webkit.CookieManager
+import android.Manifest
+import android.os.Build
+import androidx.work.Data
+import androidx.work.OneTimeWorkRequestBuilder
+import androidx.work.WorkManager
+import java.util.concurrent.TimeUnit
 
 private data class PreviewItem(val key: String, val title: String, val url: String)
 
@@ -80,6 +86,26 @@ private fun isInstagramProfile(url: String): Boolean {
 
 class MainActivity : ComponentActivity() {
     private var incomingUrl: String = ""
+    private val exportStatus = mutableStateOf("")
+    private val exporting = mutableStateOf(false)
+    private val exportCampaign = registerForActivityResult(ActivityResultContracts.CreateDocument("application/zip")) { uri ->
+        if (uri != null && !exporting.value) {
+            exporting.value = true
+            exportStatus.value = "Exportando a fila na ordem salva..."
+            lifecycleScope.launch {
+                try {
+                    val count = withContext(Dispatchers.IO) { CampaignPcExport.export(this@MainActivity, uri) }
+                    exportStatus.value = "Fila exportada: $count vídeo(s). Envie o ZIP ao PC."
+                } catch (cancel: kotlinx.coroutines.CancellationException) {
+                    throw cancel
+                } catch (e: Exception) {
+                    exportStatus.value = e.message ?: "Não foi possível concluir a exportação."
+                } finally {
+                    exporting.value = false
+                }
+            }
+        }
+    }
     private val cookiesImported = mutableStateOf(false)
     private val loginInstagram = registerForActivityResult(ActivityResultContracts.StartActivityForResult()) {
         cookiesImported.value = File(filesDir, "instagram-cookies.txt").isFile
@@ -107,7 +133,23 @@ class MainActivity : ComponentActivity() {
         }
     }
     private val chooseVideo = registerForActivityResult(ActivityResultContracts.GetContent()) { uri ->
-        if (uri != null) shareVideo(uri, currentCaption)
+        if (uri != null) shareMedia(uri, currentCaption, "video/*")
+    }
+    private val choosePhoto = registerForActivityResult(ActivityResultContracts.GetContent()) { uri ->
+        if (uri != null) shareMedia(uri, currentCaption, "image/*")
+    }
+    private val driveHelper by lazy { DriveHelper(this) }
+    private val driveFolderName = mutableStateOf<String?>(null)
+    private val chooseDriveFolder = registerForActivityResult(ActivityResultContracts.OpenDocumentTree()) { uri ->
+        if (uri != null) {
+            driveHelper.saveFolderUri(uri)
+            driveFolderName.value = driveHelper.getFolderName()
+        }
+    }
+    private val requestNotifications = registerForActivityResult(ActivityResultContracts.RequestPermission()) { granted ->
+        if (!granted && Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+            Toast.makeText(this, "Permita notificações para receber os vídeos no horário agendado.", Toast.LENGTH_LONG).show()
+        }
     }
     private var currentCaption: String = ""
 
@@ -119,7 +161,33 @@ class MainActivity : ComponentActivity() {
             FFmpeg.getInstance().init(this)
         } catch (_: YoutubeDLException) { }
         cookiesImported.value = File(filesDir, "instagram-cookies.txt").isFile
+        driveFolderName.value = driveHelper.getFolderName()
+        if (driveFolderName.value == null && driveHelper.isConnected()) driveHelper.clearFolder()
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU &&
+            checkSelfPermission(Manifest.permission.POST_NOTIFICATIONS) != android.content.pm.PackageManager.PERMISSION_GRANTED) {
+            requestNotifications.launch(Manifest.permission.POST_NOTIFICATIONS)
+        }
         setContent { VideoApp(initialUrl = incomingUrl) }
+        openScheduledItem(intent)
+    }
+
+    override fun onNewIntent(intent: Intent) {
+        super.onNewIntent(intent)
+        setIntent(intent)
+        openScheduledItem(intent)
+    }
+
+    private fun openScheduledItem(intent: Intent?) {
+        if (intent?.action != "com.tufenor.video.OPEN_CAMPAIGN_ITEM") return
+        val filePath = intent.getStringExtra("campaign_file") ?: return
+        val file = File(filePath)
+        if (!file.isFile) {
+            Toast.makeText(this, "O vídeo agendado não está mais disponível.", Toast.LENGTH_LONG).show()
+            return
+        }
+        val uri = FileProvider.getUriForFile(this, "com.tufenor.video.files", file)
+        val caption = intent.getStringExtra("campaign_caption").orEmpty()
+        shareMedia(uri, caption)
     }
 
     private fun addCookies(request: YoutubeDLRequest) {
@@ -134,15 +202,48 @@ class MainActivity : ComponentActivity() {
         cookiesImported.value = false
     }
 
-    private fun shareVideo(uri: Uri, caption: String) {
+    private fun shareMedia(uri: Uri, caption: String, mimeType: String = "video/*") {
         val send = Intent(Intent.ACTION_SEND).apply {
-            type = "video/*"
+            type = mimeType
             putExtra(Intent.EXTRA_STREAM, uri)
             putExtra(Intent.EXTRA_TEXT, caption)
             addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
-            clipData = android.content.ClipData.newRawUri("video", uri)
+            clipData = android.content.ClipData.newRawUri("media", uri)
         }
-        startActivity(Intent.createChooser(send, "Publicar vídeo em..."))
+        startActivity(Intent.createChooser(send, "Publicar em..."))
+    }
+
+    private fun scheduleDownloadedCampaign(caption: String): Int {
+        val dir = File(getExternalFilesDir(null), "videos")
+        val files = dir.walkTopDown().filter { it.isFile && it.extension.lowercase() == "mp4" }.toList()
+        if (files.isEmpty()) return 0
+        val videos = files.mapIndexed { index, file ->
+            CampaignVideo(
+                id = "local-${file.lastModified()}-$index",
+                filePath = file.absolutePath,
+                fileName = file.name,
+                caption = caption,
+                networks = setOf("instagram", "facebook", "tiktok", "youtube"),
+                preWatched = true
+            )
+        }
+        val planned = CampaignScheduler.plan(videos, System.currentTimeMillis())
+        CampaignStore.save(this, planned)
+        val workManager = WorkManager.getInstance(this)
+        planned.forEach { item ->
+            val delay = (item.scheduledAtMillis - System.currentTimeMillis()).coerceAtLeast(0L)
+            val data = Data.Builder()
+                .putString("filePath", item.video.filePath)
+                .putString("caption", item.video.caption)
+                .build()
+            val work = OneTimeWorkRequestBuilder<CampaignWorker>()
+                .setInitialDelay(delay, TimeUnit.MILLISECONDS)
+                .setInputData(data)
+                .addTag("campaign:${item.video.id}")
+                .build()
+            workManager.enqueue(work)
+        }
+        return planned.size
     }
 
     @androidx.compose.runtime.Composable
@@ -180,7 +281,7 @@ class MainActivity : ComponentActivity() {
         )) {
         Surface(color = androidx.compose.ui.graphics.Color(0xFF0B0D10), modifier = Modifier.fillMaxSize()) {
             Column(Modifier.padding(20.dp).verticalScroll(scroll), verticalArrangement = Arrangement.spacedBy(12.dp)) {
-                Text("Tufenor Video", style = MaterialTheme.typography.headlineMedium, color = androidx.compose.ui.graphics.Color(0xFF7BD7D0))
+                Text("Frequency Post", style = MaterialTheme.typography.headlineMedium, color = androidx.compose.ui.graphics.Color(0xFF7BD7D0))
                 Text("Arquive conteúdo próprio ou autorizado", color = androidx.compose.ui.graphics.Color(0xFFB9C4CA))
                 OutlinedTextField(value = url, onValueChange = { url = it }, modifier = Modifier.fillMaxWidth(), label = { Text("URL de vídeo, canal ou perfil") })
                 OutlinedTextField(value = caption, onValueChange = { caption = it; currentCaption = it }, modifier = Modifier.fillMaxWidth(), label = { Text("Legenda para publicar") }, minLines = 3)
@@ -292,6 +393,7 @@ class MainActivity : ComponentActivity() {
                         lifecycleScope.launch(Dispatchers.IO) {
                             try {
                                 val dir = File(getExternalFilesDir(null), "videos"); dir.mkdirs()
+                                val startTime = System.currentTimeMillis()
                                 val archive = File(getExternalFilesDir(null), "video-history.txt")
                                 val itens = preview.filter { it.key in selectedKeys }
                                 itens.forEachIndexed { index, item ->
@@ -307,15 +409,62 @@ class MainActivity : ComponentActivity() {
                                         runOnUiThread { status = "${index + 1}/${itens.size}: ${progress.toInt()}% · ETA ${eta}s" }
                                     }
                                 }
-                                withContext(Dispatchers.Main) { status = "Concluído: ${itens.size} vídeo(s) em $dir"; downloading = false }
+                                var driveMsg = ""
+                                if (driveHelper.isConnected()) {
+                                    val copied = dir.walkTopDown()
+                                        .filter { it.isFile && it.extension.lowercase() in setOf("mp4","webm") && it.lastModified() >= startTime }
+                                        .count { driveHelper.copyToDriveFolder(it) }
+                                    if (copied > 0) driveMsg = " · $copied→Drive"
+                                }
+                                withContext(Dispatchers.Main) { status = "Concluído: ${itens.size} vídeo(s)$driveMsg"; downloading = false }
                             } catch (e: Exception) {
                                 withContext(Dispatchers.Main) { status = "Não foi possível baixar: ${e.message ?: e.javaClass.simpleName}"; downloading = false }
                             }
                         }
                     }, modifier = Modifier.fillMaxWidth()) { Text("Baixar selecionados (${selectedKeys.size})") }
                 }
-                Button(onClick = { currentCaption = caption; chooseVideo.launch("video/*") }, modifier = Modifier.fillMaxWidth()) {
-                    Text("Escolher vídeo e publicar")
+                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Button(onClick = { currentCaption = caption; chooseVideo.launch("video/*") }, modifier = Modifier.weight(1f)) {
+                        Text("Escolher vídeo")
+                    }
+                    Button(onClick = { currentCaption = caption; choosePhoto.launch("image/*") }, modifier = Modifier.weight(1f)) {
+                        Text("Escolher foto")
+                    }
+                }
+                val linkedDriveName by driveFolderName
+                androidx.compose.material3.Card(Modifier.fillMaxWidth()) {
+                    Column(Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                        Text("Pasta do Drive", style = MaterialTheme.typography.labelLarge, color = androidx.compose.ui.graphics.Color(0xFF7BD7D0))
+                        if (linkedDriveName != null) {
+                            Text("Vinculada: $linkedDriveName", color = androidx.compose.ui.graphics.Color(0xFF88949B), style = MaterialTheme.typography.bodySmall)
+                        } else {
+                            Text("Não vinculada — vídeos ficam só no aparelho", color = androidx.compose.ui.graphics.Color(0xFF88949B), style = MaterialTheme.typography.bodySmall)
+                        }
+                        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                            Button(onClick = { chooseDriveFolder.launch(driveHelper.getFolderUri()) }, modifier = Modifier.weight(1f)) {
+                                Text(if (linkedDriveName != null) "Mudar pasta" else "Vincular Drive")
+                            }
+                            if (linkedDriveName != null) {
+                                Button(onClick = { driveHelper.clearFolder(); driveFolderName.value = null }, modifier = Modifier.weight(1f)) {
+                                    Text("Desvincular")
+                                }
+                            }
+                        }
+                    }
+                }
+                Button(modifier = Modifier.fillMaxWidth(), enabled = !exporting.value, onClick = { exportCampaign.launch("FrequencyPost-fila.zip") }) {
+                    Text("Exportar fila para o PC")
+                }
+                if (exportStatus.value.isNotBlank()) Text(exportStatus.value)
+                Button(enabled = !downloading, onClick = {
+                    val count = scheduleDownloadedCampaign(caption)
+                    status = if (count == 0) {
+                        "Nenhum MP4 baixado. Baixe os vídeos antes de criar a campanha."
+                    } else {
+                        "Campanha confirmada: $count vídeo(s) agendados a cada 60 minutos. O app notificará no horário."
+                    }
+                }, modifier = Modifier.fillMaxWidth()) {
+                    Text("Confirmar campanha dos vídeos baixados")
                 }
                 Text("O Android abrirá o aplicativo da rede social. Você revisa a legenda e confirma a publicação por lá.", color = androidx.compose.ui.graphics.Color(0xFF88949B))
                 if (title.isNotBlank()) Card(Modifier.fillMaxWidth()) { Text(title, Modifier.padding(16.dp)) }
