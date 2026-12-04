@@ -1,0 +1,292 @@
+<!doctype html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<title>JARVIS OS</title>
+<link rel="stylesheet" href="tab3.css">
+</head>
+<body>
+<div id="app">
+
+  <!-- HEADER -->
+  <div id="hdr">
+    <span class="titulo">J.A.R.V.I.S</span>
+    <select id="casa-sel" class="casa-sel"></select>
+    <span class="hora" id="hora">--:--</span>
+  </div>
+
+  <!-- HOME CARE -->
+  <div id="t-home" class="tela">
+
+    <!-- TEMPERATURA -->
+    <div class="temp-row">
+      <div class="temp-card">
+        <div class="label">QUARTO</div>
+        <div class="valor" id="temp-quarto">--</div>
+        <div class="sub">sensor local</div>
+      </div>
+      <div class="temp-card">
+        <div class="label">COCHABAMBA</div>
+        <div class="valor" id="temp-cba">--</div>
+        <div class="sub">previsão</div>
+      </div>
+    </div>
+
+    <!-- PLANTA DA CASA -->
+    <div class="planta-wrap">
+      <h3>Planta da casa</h3>
+      <!--
+        Layout baseado em IMG_3944.jpeg:
+        Q2 (topo-esq), Q3+B2 (topo-dir/suite), Q1 (centro-esq),
+        B (centro-dir), C. (baixo-esq/cozinha), S (baixo-centro/sala)
+      -->
+      <svg id="planta" viewBox="0 0 320 220" xmlns="http://www.w3.org/2000/svg"
+           style="max-height:200px">
+        <defs>
+          <style>
+            .room-rect{fill:rgba(13,20,32,0.8);stroke:#3fe0e640;stroke-width:1}
+            .room-txt{fill:#7a9aaa;font-size:10px;font-family:monospace;dominant-baseline:middle;text-anchor:middle}
+            .room-ico{fill:#3fe0e6;font-size:8px;font-family:monospace;dominant-baseline:middle;text-anchor:middle}
+            .wall{stroke:#3fe0e620;stroke-width:1.5;fill:none}
+          </style>
+        </defs>
+
+        <!-- Contorno geral -->
+        <rect x="2" y="2" width="316" height="216" rx="2" class="wall"/>
+
+        <!-- Q2 — topo esquerda -->
+        <g class="room" data-room="Q2">
+          <rect x="4" y="4" width="130" height="80" class="room-rect"/>
+          <text x="69" y="30" class="room-txt">Q2</text>
+          <text x="69" y="46" class="room-ico">💡</text>
+          <text x="69" y="62" class="room-txt" style="font-size:8px">Quarto 2</text>
+        </g>
+
+        <!-- Q3 — topo direita (suite) -->
+        <g class="room" data-room="Q3">
+          <rect x="136" y="4" width="110" height="80" class="room-rect"/>
+          <text x="191" y="25" class="room-txt">Q3</text>
+          <text x="191" y="41" class="room-ico">💡</text>
+          <text x="191" y="57" class="room-txt" style="font-size:8px">Suíte</text>
+        </g>
+
+        <!-- B2 — banheiro da suite (canto topo-direita) -->
+        <g class="room" data-room="B2">
+          <rect x="248" y="4" width="68" height="80" class="room-rect" fill="rgba(8,15,25,0.9)"/>
+          <text x="282" y="38" class="room-txt" style="font-size:9px">B2</text>
+          <text x="282" y="54" class="room-ico">🚿</text>
+        </g>
+
+        <!-- divisória horizontal -->
+        <line x1="4" y1="86" x2="316" y2="86" class="wall"/>
+
+        <!-- Q1 — centro esquerda -->
+        <g class="room" data-room="Q1">
+          <rect x="4" y="88" width="130" height="68" class="room-rect"/>
+          <text x="69" y="112" class="room-txt">Q1</text>
+          <text x="69" y="128" class="room-ico">💡</text>
+          <text x="69" y="144" class="room-txt" style="font-size:8px">Quarto 1</text>
+        </g>
+
+        <!-- B — banheiro externo centro-direita -->
+        <g class="room" data-room="B">
+          <rect x="136" y="88" width="100" height="68" class="room-rect" fill="rgba(8,15,25,0.9)"/>
+          <text x="186" y="112" class="room-txt">B</text>
+          <text x="186" y="128" class="room-ico">🚿</text>
+          <text x="186" y="144" class="room-txt" style="font-size:8px">Banheiro</text>
+        </g>
+
+        <!-- corredor/acesso direito -->
+        <rect x="238" y="88" width="78" height="68" fill="rgba(5,7,10,0.5)" stroke="#3fe0e615" stroke-width="1"/>
+        <text x="277" y="122" class="room-txt" style="font-size:8px;fill:#3fe0e630">▶</text>
+
+        <!-- divisória horizontal 2 -->
+        <line x1="4" y1="158" x2="316" y2="158" class="wall"/>
+
+        <!-- C. — cozinha baixo esquerda -->
+        <g class="room" data-room="cozinha">
+          <rect x="4" y="160" width="130" height="56" class="room-rect"/>
+          <text x="69" y="180" class="room-txt">C.</text>
+          <text x="69" y="196" class="room-ico">🍳</text>
+          <text x="69" y="210" class="room-txt" style="font-size:8px">Cozinha</text>
+        </g>
+
+        <!-- S — sala/serviço baixo centro -->
+        <g class="room" data-room="sala">
+          <rect x="136" y="160" width="180" height="56" class="room-rect"/>
+          <text x="226" y="180" class="room-txt">S</text>
+          <text x="226" y="196" class="room-ico">🛋️</text>
+          <text x="226" y="210" class="room-txt" style="font-size:8px">Sala / Serviço</text>
+        </g>
+      </svg>
+    </div>
+
+    <!-- STATUS -->
+    <div class="chips" id="status-chips">
+      <div class="chip">CONECTANDO…</div>
+    </div>
+
+  </div><!-- /home -->
+
+  <!-- MONEY -->
+  <div id="t-money" class="tela" style="padding:0;flex:1">
+    <div id="money-sem" style="padding:20px;text-align:center;color:var(--txt2)">
+      Carregando MoneyAI…
+    </div>
+    <iframe id="money-frame" style="display:none;width:100%;height:100%;flex:1;border:none" title="Money AI"></iframe>
+  </div>
+
+  <!-- ANÔNIMOS -->
+  <div id="t-anon" class="tela">
+    <canvas id="matrix-canvas"></canvas>
+
+    <!-- Máscara girando — cabeçalho hacker -->
+    <div class="hk-hdr">
+      <svg id="mask-btn" class="mask-spin" viewBox="0 0 100 100"
+           xmlns="http://www.w3.org/2000/svg" fill="currentColor"
+           role="button" tabindex="0" aria-label="Ativar modo hacker"
+           style="color:var(--acc)">
+        <ellipse cx="50" cy="49" rx="34" ry="38" fill="#05070a" stroke="currentColor" stroke-width="1.5"/>
+        <ellipse cx="37" cy="40" rx="8" ry="6" fill="#000" stroke="currentColor" stroke-width="1"/>
+        <ellipse cx="63" cy="40" rx="8" ry="6" fill="#000" stroke="currentColor" stroke-width="1"/>
+        <ellipse cx="37" cy="40" rx="3" ry="3.5" fill="currentColor" opacity=".6"/>
+        <ellipse cx="63" cy="40" rx="3" ry="3.5" fill="currentColor" opacity=".6"/>
+        <line x1="50" y1="47" x2="47" y2="55" stroke="currentColor" stroke-width="1"/>
+        <line x1="50" y1="47" x2="53" y2="55" stroke="currentColor" stroke-width="1"/>
+        <path d="M 36 65 Q 50 76 64 65" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round"/>
+        <line x1="28" y1="58" x2="44" y2="58" stroke="currentColor" stroke-width="1"/>
+        <line x1="56" y1="58" x2="72" y2="58" stroke="currentColor" stroke-width="1"/>
+        <line x1="18" y1="18" x2="82" y2="18" stroke="currentColor" stroke-width="1.5"/>
+        <line x1="28" y1="12" x2="72" y2="12" stroke="currentColor" stroke-width="1"/>
+        <line x1="18" y1="18" x2="28" y2="12" stroke="currentColor" stroke-width="1"/>
+        <line x1="82" y1="18" x2="72" y2="12" stroke="currentColor" stroke-width="1"/>
+        <ellipse cx="68" cy="10" rx="5" ry="8" fill="none" stroke="currentColor" stroke-width="1" opacity=".6" transform="rotate(-20 68 10)"/>
+      </svg>
+      <div id="anon-label" class="hk-label">◈ ANONYMOUS COLLECTIVE</div>
+      <div id="anon-status" class="hk-sub">TOQUE PARA ATIVAR MODO HACKER</div>
+    </div>
+
+    <!-- Terminal de boot -->
+    <div id="hk-term" class="hk-terminal"></div>
+
+    <!-- Módulos/skills instalados -->
+    <div class="hk-sec">
+      <div class="hk-sec-ttl">◈ MÓDULOS INSTALADOS</div>
+      <div id="hk-skills-list"></div>
+    </div>
+
+    <!-- Instalar ferramentas -->
+    <div id="tool-box">
+      <div class="hk-sec-ttl">◈ INSTALAR DO GITHUB</div>
+      <div style="display:flex;gap:6px">
+        <input id="tool-url" type="url" placeholder="https://github.com/user/repo" class="cfg-input" style="flex:1"/>
+        <button id="btn-add-tool" class="btn-acc">+</button>
+      </div>
+      <div id="tools-list"></div>
+      <div id="tool-log" class="hk-terminal" style="margin-top:4px;min-height:40px;max-height:80px"></div>
+    </div>
+
+  </div><!-- /anon -->
+
+  <!-- CONFIG -->
+  <div id="t-config" class="tela">
+
+    <div class="cfg-section">
+      <h4>Conexão JARVIS</h4>
+      <div class="cfg-row">
+        <label>URL do servidor</label>
+      </div>
+      <input id="cfg-jarvis-url" type="url" class="cfg-input" placeholder="http://192.168.0.6:8080" value=""/>
+      <div class="conn-row" id="conn-row">
+        <span class="conn-dot" id="conn-dot"></span>
+        <span id="conn-txt" style="font-size:11px;color:var(--txt2)">verificando…</span>
+      </div>
+    </div>
+
+    <div class="cfg-section">
+      <h4>Casas</h4>
+      <div class="cfg-row">
+        <label>Nome da casa</label>
+      </div>
+      <input id="cfg-casa-nome" type="text" class="cfg-input" placeholder="Nome da casa…"/>
+      <div style="display:flex;gap:6px;margin-top:4px">
+        <button id="btn-add-casa" class="btn-acc" style="flex:1">+ ADICIONAR CASA</button>
+      </div>
+    </div>
+
+    <div style="display:flex;gap:6px">
+      <button id="btn-salvar-cfg" class="btn-acc" style="flex:1">SALVAR</button>
+    </div>
+    <div id="cfg-status" style="font-size:11px;color:var(--ok);text-align:center;min-height:16px"></div>
+
+    <div class="cfg-section">
+      <h4>Integrações</h4>
+      <div class="conn-row">
+        <span class="conn-dot" id="dot-jarvis"></span>
+        <span style="font-size:11px;color:var(--txt2)">JARVIS PC</span>
+      </div>
+      <div class="conn-row">
+        <span class="conn-dot" id="dot-money"></span>
+        <span style="font-size:11px;color:var(--txt2)">Money AI</span>
+      </div>
+      <div class="conn-row">
+        <span class="conn-dot" id="dot-alexa"></span>
+        <span style="font-size:11px;color:var(--txt2)">Alexa / Casa</span>
+      </div>
+    </div>
+
+  </div><!-- /config -->
+
+  <!-- NAV BAR -->
+  <nav id="nav">
+    <button data-tela="home">
+      <span class="ico">🏠</span>
+      <span class="lbl">HOME</span>
+    </button>
+    <button data-tela="money">
+      <span class="ico">💰</span>
+      <span class="lbl">MONEY</span>
+    </button>
+    <button data-tela="anon">
+      <!-- Máscara anônimos minúscula no nav -->
+      <span class="ico" style="font-size:18px">👺</span>
+      <span class="lbl">·</span>
+    </button>
+    <button data-tela="config">
+      <span class="ico">⚙</span>
+      <span class="lbl">CONFIG</span>
+    </button>
+  </nav>
+
+</div><!-- /app -->
+<script src="tab3.js"></script>
+<script>
+// Verifica status das integrações para a tela Config
+(function checkConn() {
+  var url = localStorage.getItem("tab3-jarvis-url") || location.origin;
+  var x = new XMLHttpRequest();
+  x.open("GET", url + "/api/saude", true);
+  x.timeout = 4000;
+  x.onreadystatechange = function () {
+    if (x.readyState !== 4) return;
+    var ok = x.status === 200;
+    var dot = document.getElementById("dot-jarvis");
+    var cd = document.getElementById("conn-dot");
+    if (dot) dot.className = "conn-dot" + (ok ? " ok" : "");
+    if (cd) cd.className = "conn-dot" + (ok ? " ok" : "");
+    var ct = document.getElementById("conn-txt");
+    if (ct) ct.textContent = ok ? "conectado" : "sem resposta";
+  };
+  x.onerror = function () {
+    var dot = document.getElementById("dot-jarvis");
+    if (dot) dot.className = "conn-dot";
+  };
+  x.send();
+  setTimeout(checkConn, 30000);
+})();
+</script>
+</body>
+</html>

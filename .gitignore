@@ -25,3 +25,15 @@ integracoes/alexa/privado/
 integracoes/alexa/*.zip
 integracoes/alexa/*configurado*.zip
 skills/__pycache__/
+
+backups/
+.agent-bridge/AUTH_*.json
+*.db
+
+# backups e publicações com segredos potenciais
+.env.bak*
+*.bak-*
+_github_public/
+_publicacao/
+_publicacao_final/
+_quarentena/

@@ -24,6 +24,9 @@ from .estado import Painel, agora_iso
 from .ferramentas import (ErroFerramenta, criar_ferramentas,
                           criar_ferramentas_de_skills, validar)
 from .skills import Skills
+from .money_proxy import criar_rotas_money
+from .clima import criar_rotas_clima
+from .skills_github import criar_rotas_skills_github
 from .placa import ACOES_LUZ, Placa, agente_energia_no_ar, descrever_erro
 from .satelite import (FilaSatelite, PonteCelular,
                        carregar_ou_criar_token, criar_router as criar_router_satelite)
@@ -242,11 +245,7 @@ def criar_app(config, placa=None, iniciar_vigias=True, cerebro=None, abrir=None,
     bloqueio_acesso = Acesso(ARQUIVO_BLOQUEIO)
     incidentes = Incidentes(PASTA.parent / "dados" / "incidentes.jsonl")
     painel = Painel(nome_cerebro=config["cerebro"]["tipo"], incidentes=incidentes)
-    cfg_placa = config.get("placa", {})
-    cfg_agente_energia = config.get("agente_energia", {})
-    placa_ativa = bool(cfg_placa.get("ativar", True))
-    agente_energia_ativo = bool(cfg_agente_energia.get("ativar", True))
-    placa = placa or Placa(cfg_placa["url"], cfg_placa["timeout_s"])
+    placa = placa or Placa(config["placa"]["url"], config["placa"]["timeout_s"])
     # Token do satélite é separado do login do painel: o celular manda tudo
     # com um cabeçalho em vez de carregar cookie.
     token_satelite = carregar_ou_criar_token(PASTA.parent / "dados" / "satelite_token.txt")
@@ -262,15 +261,10 @@ def criar_app(config, placa=None, iniciar_vigias=True, cerebro=None, abrir=None,
         tarefas = []
         app.state.ponte_alexa = None
         if iniciar_vigias:
-            try:
-                from .alexa import carregar_ponte
-                app.state.ponte_alexa = carregar_ponte(agente, painel)
-            except (ImportError, ModuleNotFoundError, OSError, ValueError, TypeError) as exc:
-                # Alexa/MQTT é integração opcional: uma dependência ausente
-                # nunca pode impedir o núcleo local de iniciar.
-                app.state.ponte_alexa = None
-                painel.registrar("sistema", f"Alexa indisponível (opcional): {type(exc).__name__}")
+            from .alexa import carregar_ponte
+            app.state.ponte_alexa = carregar_ponte(agente, painel)
             if app.state.ponte_alexa:
+                painel.integracoes["alexa"] = app.state.ponte_alexa.estado
                 tarefas.append(asyncio.create_task(app.state.ponte_alexa.executar()))
         painel.registrar("sistema", f"JARVIS iniciado — cérebro: {painel.cerebro['nome']}")
         if iniciar_vigias:
@@ -289,17 +283,11 @@ def criar_app(config, placa=None, iniciar_vigias=True, cerebro=None, abrir=None,
                     tarefas.append(asyncio.create_task(
                         vigiar_janela(agente, config.get("janela", {}).get("repouso_apos_s", 60))))
                     tarefas.append(asyncio.create_task(vigiar_economia(agente, config)))
-            if placa_ativa:
-                tarefas.append(asyncio.create_task(
-                    vigiar_placa(painel, placa, cfg_placa["intervalo_s"])))
-            else:
-                painel.recursos["placa"] = False
-            if agente_energia_ativo:
-                tarefas.append(asyncio.create_task(
-                    vigiar_sistema(painel, cfg_agente_energia["url"],
-                                   cfg_agente_energia["intervalo_s"])))
-            else:
-                painel.sistema["agente_energia"] = {"online": False, "opcional": True}
+            tarefas.append(asyncio.create_task(
+                vigiar_placa(painel, placa, config["placa"]["intervalo_s"])))
+            tarefas.append(asyncio.create_task(
+                vigiar_sistema(painel, config["agente_energia"]["url"],
+                               config["agente_energia"]["intervalo_s"])))
             if isinstance(agente, Agente):
                 tarefas.append(asyncio.create_task(vigiar_cerebro(agente, painel)))
         yield
@@ -325,7 +313,7 @@ def criar_app(config, placa=None, iniciar_vigias=True, cerebro=None, abrir=None,
                 camera=facial.get("camera", 0),
                 limiar=facial.get("limiar", 0.363),
                 exigir_prova_vida=facial.get("exigir_prova_vida", True),
-                nome=facial.get("nome", "Gabriel"),
+                nome=facial.get("nome", "usuario"),
             )
         except Exception:
             # Diagnóstico facial não pode impedir o painel ou o código local.
@@ -336,9 +324,10 @@ def criar_app(config, placa=None, iniciar_vigias=True, cerebro=None, abrir=None,
               "/interface/bloqueio.css", "/api/saude",
               "/api/bloqueio/status", "/api/bloqueio/desbloquear",
               "/api/bloqueio/microfones", "/api/bloqueio/microfone",
-              "/api/bloqueio/rosto/status"}
+              "/api/bloqueio/rosto/status", "/tab3"}
     # O satélite se autentica por token no cabeçalho, não pelo cookie do painel.
-    PREFIXOS_LIVRES = ("/api/satelite/",)
+    # /interface/tab3/ isenta os assets do kiosk Tab 3 de auth.
+    PREFIXOS_LIVRES = ("/api/satelite/", "/interface/tab3/")
     LEITURAS_DURANTE_BLOQUEIO = {"/api/saude", "/api/diagnostico",
                                  "/api/bloqueio/status", "/api/bloqueio/desbloquear"}
 
@@ -395,6 +384,11 @@ def criar_app(config, placa=None, iniciar_vigias=True, cerebro=None, abrir=None,
     @app.get("/bloqueio")
     async def tela_de_bloqueio():
         return FileResponse(INTERFACE / "bloqueio.html")
+
+    @app.get("/tab3")
+    async def painel_tab3():
+        """Interface Home Care dedicada ao Samsung Galaxy Tab 3 (kiosk, sem auth)."""
+        return FileResponse(INTERFACE / "tab3" / "index.html")
 
     @app.get("/mobile")
     async def painel_mobile():
@@ -659,6 +653,9 @@ def criar_app(config, placa=None, iniciar_vigias=True, cerebro=None, abrir=None,
         await painel.publicar()
         return {"ok": True}
 
+    criar_rotas_money(app)
+    criar_rotas_clima(app)
+    criar_rotas_skills_github(app)
     app.include_router(criar_router_satelite(token_satelite, painel, fila_satelite))
     app.state.satelite_token = token_satelite
     app.state.satelite_fila = fila_satelite

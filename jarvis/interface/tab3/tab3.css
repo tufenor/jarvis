@@ -1,0 +1,135 @@
+/* JARVIS OS — Tab 3 Home Care */
+:root {
+  --bg: #05070a;
+  --bg2: #0c1018;
+  --bg3: #131a24;
+  --acc: #3fe0e6;
+  --acc2: #1ab8bd;
+  --txt: #e0eaf0;
+  --txt2: #7a9aaa;
+  --warn: #e6a23f;
+  --ok: #3fe67a;
+  --err: #e63f3f;
+  --border: rgba(63,224,230,0.15);
+}
+body.hacker {
+  --bg: #000;
+  --bg2: #0a0a00;
+  --bg3: #111100;
+  --acc: #00ff41;
+  --acc2: #00cc33;
+  --txt: #00ff41;
+  --txt2: #007a20;
+  --border: rgba(0,255,65,0.2);
+}
+*{box-sizing:border-box;margin:0;padding:0}
+html,body{height:100%;width:100%;overflow:hidden;background:var(--bg);color:var(--txt);font-family:'Courier New',Courier,monospace;font-size:14px}
+#app{display:flex;flex-direction:column;height:100%;width:100%}
+
+/* NAV */
+#nav{display:flex;border-top:1px solid var(--border);background:var(--bg2);flex-shrink:0}
+#nav button{flex:1;padding:10px 4px 8px;border:none;background:transparent;color:var(--txt2);cursor:pointer;display:flex;flex-direction:column;align-items:center;gap:3px;font-size:10px;letter-spacing:.05em;text-transform:uppercase;transition:color .15s}
+#nav button.ativo{color:var(--acc)}
+#nav button.ativo .ico{filter:drop-shadow(0 0 6px var(--acc))}
+#nav button .ico{font-size:20px;line-height:1}
+#nav button .lbl{font-size:9px}
+
+/* SCREENS */
+.tela{display:none;flex:1;overflow:auto;padding:12px}
+.tela.vis{display:flex;flex-direction:column;gap:10px}
+
+/* HEADER strip */
+#hdr{display:flex;align-items:center;justify-content:space-between;padding:8px 12px;background:var(--bg2);border-bottom:1px solid var(--border);flex-shrink:0}
+#hdr .titulo{color:var(--acc);font-size:13px;letter-spacing:.15em;font-weight:bold}
+#hdr .hora{color:var(--txt2);font-size:12px}
+#hdr .casa-sel{background:transparent;border:1px solid var(--border);color:var(--acc);font-family:inherit;font-size:11px;padding:2px 6px;cursor:pointer;border-radius:2px}
+
+/* TEMPERATURA */
+.temp-row{display:flex;gap:8px}
+.temp-card{flex:1;background:var(--bg2);border:1px solid var(--border);border-radius:4px;padding:10px;text-align:center}
+.temp-card .label{font-size:10px;color:var(--txt2);letter-spacing:.1em;margin-bottom:4px}
+.temp-card .valor{font-size:24px;color:var(--acc);font-weight:bold}
+.temp-card .sub{font-size:10px;color:var(--txt2);margin-top:2px}
+
+/* PLANTA */
+.planta-wrap{background:var(--bg2);border:1px solid var(--border);border-radius:4px;padding:8px;position:relative}
+.planta-wrap h3{font-size:10px;color:var(--txt2);letter-spacing:.1em;margin-bottom:8px;text-transform:uppercase}
+#planta{width:100%;height:auto;display:block}
+
+/* room labels + status dots */
+.room{cursor:pointer;transition:opacity .15s}
+.room:hover rect,.room:hover polygon{opacity:.7}
+.room.on rect{fill:rgba(63,224,230,0.08)}
+.room.on polygon{fill:rgba(63,224,230,0.08)}
+
+/* STATUS CHIPS */
+.chips{display:flex;flex-wrap:wrap;gap:6px}
+.chip{font-size:10px;padding:3px 8px;border-radius:2px;border:1px solid var(--border);color:var(--txt2);letter-spacing:.08em}
+.chip.ok{border-color:var(--ok);color:var(--ok)}
+.chip.warn{border-color:var(--warn);color:var(--warn)}
+.chip.err{border-color:var(--err);color:var(--err)}
+
+/* MONEY iframe */
+#money-frame{width:100%;flex:1;border:none;background:#fff;min-height:0}
+#money-sem{padding:20px;text-align:center;color:var(--txt2)}
+
+/* HACKER — Anônimos */
+#t-anon{position:relative;overflow:hidden;padding:0}
+#matrix-canvas{position:absolute;top:0;left:0;width:100%;height:100%;pointer-events:none;opacity:.07;z-index:0}
+#t-anon>*:not(canvas){position:relative;z-index:1}
+
+/* cabeçalho com máscara girando */
+.hk-hdr{display:flex;flex-direction:column;align-items:center;padding:14px 0 10px;gap:6px}
+.mask-spin{width:88px;height:88px;cursor:pointer;animation:maskSpin 7s linear infinite;filter:drop-shadow(0 0 8px var(--acc));transition:filter .2s}
+.mask-spin:hover,.mask-spin:focus{filter:drop-shadow(0 0 18px var(--acc))}
+@keyframes maskSpin{0%{transform:perspective(280px) rotateY(0deg)}50%{transform:perspective(280px) rotateY(180deg)}100%{transform:perspective(280px) rotateY(360deg)}}
+.hk-label{font-size:11px;color:var(--acc);letter-spacing:.18em;text-transform:uppercase}
+.hk-sub{font-size:9px;color:var(--txt2);letter-spacing:.12em}
+
+/* terminal output */
+.hk-terminal{background:#000;border:1px solid var(--acc);border-radius:2px;padding:7px 9px;font-family:'Courier New',monospace;font-size:10px;color:#3fe0e6;overflow-y:auto;white-space:pre-wrap;word-break:break-all;line-height:1.5}
+.hk-terminal:empty::before{content:'>';color:var(--acc);opacity:.4}
+
+/* seção de módulos */
+.hk-sec{padding:0 10px 6px}
+.hk-sec-ttl{font-size:9px;color:var(--txt2);letter-spacing:.15em;margin-bottom:5px}
+#hk-skills-list{display:flex;flex-direction:column;gap:3px}
+.hk-skill{display:flex;align-items:center;gap:8px;padding:4px 8px;background:var(--bg2);border:1px solid var(--border);border-radius:2px;font-size:10px}
+.hk-skill-name{flex:1;color:#3fe0e6;font-family:'Courier New',monospace}
+.hk-skill-tag{font-size:8px;padding:1px 5px;border-radius:2px;border:1px solid;text-transform:uppercase;letter-spacing:.06em}
+.hk-skill-tag.ok{color:var(--ok);border-color:var(--ok)}
+.hk-skill-tag.py{color:var(--acc);border-color:var(--acc)}
+
+/* toolbox */
+#tool-box{padding:0 10px 10px;display:flex;flex-direction:column;gap:6px}
+.btn-acc{background:transparent;border:1px solid var(--acc);color:var(--acc);font-family:inherit;font-size:11px;padding:6px 12px;cursor:pointer;border-radius:2px;letter-spacing:.1em;text-transform:uppercase;transition:background .15s,color .15s}
+.btn-acc:hover{background:var(--acc);color:var(--bg)}
+.btn-acc:disabled{opacity:.4;cursor:default}
+#tools-list{display:flex;flex-direction:column;gap:4px}
+.tool-item{display:flex;align-items:center;gap:8px;padding:5px 8px;background:var(--bg2);border-radius:2px;border:1px solid var(--border)}
+.tool-item .tn{flex:1;font-size:10px;color:var(--txt);font-family:'Courier New',monospace}
+.tool-item .tb{font-size:9px;padding:2px 7px;background:transparent;border:1px solid var(--acc2);color:var(--acc2);font-family:inherit;cursor:pointer;border-radius:2px;text-transform:uppercase;letter-spacing:.08em}
+
+/* hacker mode overrides */
+body.hacker .mask-spin{animation:maskSpinFast 3s linear infinite;filter:drop-shadow(0 0 20px #00ff41)}
+@keyframes maskSpinFast{0%{transform:perspective(280px) rotateY(0deg)}100%{transform:perspective(280px) rotateY(360deg)}}
+body.hacker .hk-terminal{color:#00ff41;border-color:#00ff41;box-shadow:0 0 10px rgba(0,255,65,.15)}
+body.hacker #matrix-canvas{opacity:.15}
+body.hacker #t-anon::after{content:'';position:absolute;top:0;left:0;right:0;bottom:0;background:repeating-linear-gradient(0deg,rgba(0,0,0,.04) 0px,rgba(0,0,0,.04) 1px,transparent 1px,transparent 2px);pointer-events:none;z-index:999}
+body.hacker .hk-skill-name{color:#00ff41}
+
+/* CONFIG */
+.cfg-section{background:var(--bg2);border:1px solid var(--border);border-radius:4px;padding:10px;display:flex;flex-direction:column;gap:8px}
+.cfg-section h4{font-size:10px;color:var(--txt2);letter-spacing:.1em;text-transform:uppercase}
+.cfg-row{display:flex;align-items:center;gap:8px}
+.cfg-row label{font-size:11px;color:var(--txt2);flex:1}
+.cfg-input{background:var(--bg3);border:1px solid var(--border);color:var(--txt);font-family:inherit;font-size:11px;padding:4px 8px;border-radius:2px;width:100%}
+.cfg-toggle{width:36px;height:20px;position:relative;cursor:pointer}
+.cfg-toggle input{opacity:0;width:0;height:0;position:absolute}
+.cfg-toggle .slider{position:absolute;inset:0;background:var(--bg3);border:1px solid var(--border);border-radius:10px;transition:.2s}
+.cfg-toggle input:checked+.slider{background:var(--acc2);border-color:var(--acc)}
+.cfg-toggle .slider::before{content:'';position:absolute;width:14px;height:14px;border-radius:50%;background:var(--txt2);top:2px;left:2px;transition:.2s}
+.cfg-toggle input:checked+.slider::before{transform:translateX(16px);background:#fff}
+.conn-row{display:flex;align-items:center;gap:6px;font-size:11px}
+.conn-dot{width:8px;height:8px;border-radius:50%;background:var(--err);flex-shrink:0}
+.conn-dot.ok{background:var(--ok)}
