@@ -35,8 +35,10 @@
     var hm = d2(agora.getHours()) + ":" + d2(agora.getMinutes());
     $("hora").textContent = hm;
     $("relogio").textContent = hm;
+    $("central-hora").textContent = hm + ":" + d2(agora.getSeconds());
     var dia = DIAS[agora.getDay()];
     $("data-hoje").textContent = dia.charAt(0).toUpperCase() + dia.slice(1) + ", " + agora.getDate() + " de " + MESES[agora.getMonth()];
+    $("central-data").textContent = $("data-hoje").textContent;
     var h = agora.getHours();
     $("saudacao").textContent = h < 5 ? "Boa madrugada" : h < 12 ? "Bom dia" : h < 18 ? "Boa tarde" : "Boa noite";
   }

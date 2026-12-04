@@ -16,6 +16,7 @@
       <li class="chip" id="chip-placa" data-ok="false">CASA</li>
       <li class="chip" id="chip-voz" data-ok="false">VOZ</li>
     </ul>
+    <span class="mascara-topo" id="mascara-topo" aria-hidden="true"><svg viewBox="0 0 24 24" width="22" height="22" aria-hidden="true"><path d="M12 1C6.6 1 3 5.4 3 11v11.5h18V11c0-5.6-3.6-10-9-10z" fill="currentColor"/><path class="furo" d="M12 4.6c-3.1 0-5.2 2.4-5.2 5.8 0 3.7 2.3 7.1 5.2 8.2 2.9-1.1 5.2-4.5 5.2-8.2 0-3.4-2.1-5.8-5.2-5.8z"/><path d="M8.5 10.3c.8-.8 2-.8 2.8 0-.8.7-2 .7-2.8 0zm4.2 0c.8-.8 2-.8 2.8 0-.8.7-2 .7-2.8 0z" fill="currentColor"/><path d="M9.4 14.1c1.7 1.2 3.5 1.2 5.2 0" stroke="currentColor" stroke-width="1" stroke-linecap="round" fill="none"/></svg></span>
     <time class="hora" id="hora">--:--</time>
   </header>
 
@@ -161,6 +162,11 @@
 
     <!-- SISTEMA -->
     <section class="tela" id="t-sistema" aria-label="Sistema" hidden>
+      <div class="central">
+        <p class="central-linha">CENTRAL · REDE LOCAL</p>
+        <p class="central-hora" id="central-hora">--:--:--</p>
+        <p class="central-linha" id="central-data">--</p>
+      </div>
       <form id="form-anon" class="comando fx" autocomplete="off">
         <span class="prompt">$</span>
         <input class="f1" id="entrada-anon" type="text" maxlength="500" placeholder="comando para o JARVIS">
@@ -174,7 +180,7 @@
         <div class="cartao mini f1"><span>LIGADO HÁ</span><b id="v-uptime">--</b></div>
         <div class="cartao mini f1"><span>PLACA VISTA</span><b id="v-contato">--</b></div>
       </div>
-      <h2 class="titulo">SKILLS</h2>
+      <h2 class="titulo">REPOSITÓRIOS</h2>
       <form id="form-skill" class="comando fx" autocomplete="off">
         <span class="prompt">$</span>
         <input class="f1" id="link-skill" type="url" maxlength="200" placeholder="https://github.com/dono/repositorio">

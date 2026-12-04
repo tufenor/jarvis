@@ -345,3 +345,15 @@ body[data-tema="anon"] .skills li { background: #020a02; border-color: #0f5a08; 
 body[data-tema="anon"] .skills li span { color: #1f9e0f; }
 body[data-tema="anon"] .x { border-color: #0f5a08; color: #39ff14; }
 body[data-tema="anon"] .botao { background: #000; border-color: #0f5a08; border-radius: 4px; color: #39ff14; }
+
+/* ----- central hacker (aba Anônimos) ----- */
+.mascara-topo { display: none; margin-right: 10px; color: #39ff14; }
+body[data-tema="anon"] .mascara-topo { display: block; -webkit-animation: pulsar 2.4s ease-in-out infinite; animation: pulsar 2.4s ease-in-out infinite; }
+body[data-tema="anon"] .mascara-topo .furo { fill: #000; }
+@-webkit-keyframes pulsar { 0%,100% { opacity: 1; } 50% { opacity: 0.45; } }
+@keyframes pulsar { 0%,100% { opacity: 1; } 50% { opacity: 0.45; } }
+.central { display: none; margin: 4px 0 14px; padding: 10px 12px; border: 1px solid #0f5a08; border-radius: 4px; background: #020a02; }
+body[data-tema="anon"] .central { display: block; }
+.central-linha { font: 600 10px/1.4 "Droid Sans Mono", Consolas, "Courier New", monospace; letter-spacing: 0.18em; color: #1f9e0f; }
+.central-linha span { color: #39ff14; }
+.central-hora { margin: 4px 0 2px; font: 700 40px/1 "Droid Sans Mono", Consolas, "Courier New", monospace; letter-spacing: 0.06em; color: #39ff14; text-shadow: 0 0 12px rgba(57,255,20,0.35); }
