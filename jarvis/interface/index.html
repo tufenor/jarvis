@@ -79,22 +79,30 @@
 
     <!-- CASA: luz e ambiente -->
     <section class="tela" id="t-luz" aria-label="Casa" hidden>
-      <h2 class="titulo">CASA</h2>
-      <div class="cartao">
-        <p class="cartao-tit">Luz do quarto <span class="estado-luz" id="v-led-casa">--</span></p>
-        <div class="grade fx">
-          <button type="button" class="botao f1" data-acao="luz_ligar">LIGAR</button>
-          <button type="button" class="botao f1" data-acao="luz_desligar">DESLIGAR</button>
-          <button type="button" class="botao f1" data-acao="luz_auto">AUTOMÁTICO</button>
-        </div>
-        <p class="motivo" id="motivo-luz" hidden></p>
+      <div class="casa-topo fx centro-v">
+        <div class="casas fx f1" id="casas"></div>
+        <button type="button" class="add-casa" id="add-casa" title="Adicionar casa">+ casa</button>
       </div>
+
       <div class="grade fx">
         <div class="cartao mini f1"><span>TEMPERATURA</span><b id="c-temp">--</b><em class="sub">fora <i id="c-temp-fora">--</i></em></div>
         <div class="cartao mini f1"><span>UMIDADE</span><b id="c-umid">--</b></div>
         <div class="cartao mini f1"><span>MOVIMENTO</span><b id="c-mov">--</b></div>
         <div class="cartao mini f1"><span>ALEXA</span><b id="c-alexa">--</b></div>
       </div>
+
+      <div class="comodos" id="comodos"></div>
+
+      <!-- Luz real do quarto (placa ESP32). Movida para dentro do cômodo pelo JS. -->
+      <div id="luz-real" hidden>
+        <div class="grade fx">
+          <button type="button" class="botao f1" data-acao="luz_ligar">LIGAR</button>
+          <button type="button" class="botao f1" data-acao="luz_desligar">DESLIGAR</button>
+          <button type="button" class="botao f1" data-acao="luz_auto">AUTO</button>
+        </div>
+        <p class="motivo" id="motivo-luz" hidden></p>
+      </div>
+      <span id="v-led-casa" hidden></span>
     </section>
 
     <!-- VOZ: falar, escrever e configurar -->

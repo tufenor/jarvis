@@ -479,8 +479,120 @@
     }
   }
 
+  // ---- casa: cômodos e multi-casa ------------------------------------------------
+
+  // Planta descrita pelo Gabriel. "real" = luz do quarto ligada à placa ESP32.
+  function comodosPadrao() {
+    return [
+      { nome: "Sala", icone: "sofa", disp: [{ n: "Luz" }, { n: "TV" }] },
+      { nome: "Cozinha", icone: "cozinha", disp: [{ n: "Luz" }, { n: "Lava-louça" }] },
+      { nome: "Área de serviço", icone: "lavanderia", disp: [{ n: "Luz" }, { n: "Lavadora" }] },
+      { nome: "Suíte", icone: "cama", disp: [{ n: "Luz", real: true }, { n: "Ar-condicionado" }] },
+      { nome: "Quarto 2", icone: "cama", disp: [{ n: "Luz" }] },
+      { nome: "Quarto 3", icone: "cama", disp: [{ n: "Luz" }] },
+      { nome: "Banheiro", icone: "banho", disp: [{ n: "Luz" }] },
+      { nome: "Banheiro 2", icone: "banho", disp: [{ n: "Luz" }] }
+    ];
+  }
+
+  var ICO_COMODO = {
+    sofa: "M4 11V8a2 2 0 0 1 2-2h12a2 2 0 0 1 2 2v3a2 2 0 0 0-2 2v2H6v-2a2 2 0 0 0-2-2zm-1 2h18v5h-2v-2H5v2H3z",
+    cozinha: "M8 2v6a2 2 0 0 0 2 2v12h2V10a2 2 0 0 0 2-2V2h-1v5h-1V2h-1v5h-1V2zm9 0c-1.7 0-3 2-3 5s1 4 2 4v11h2V2z",
+    lavanderia: "M6 2h12v20H6zm2 2v2h8V4zm4 4a5 5 0 1 0 0 10 5 5 0 0 0 0-10zm0 2a3 3 0 1 1 0 6 3 3 0 0 1 0-6z",
+    cama: "M3 7v10h2v-3h14v3h2v-6a4 4 0 0 0-4-4H3zm2 2h5v3H5zm7 0h3a2 2 0 0 1 2 2v1h-5z",
+    banho: "M7 2a2 2 0 0 0-2 2v7H3v2a5 5 0 0 0 3 4.6V20h2v-2h8v2h2v-2.4A5 5 0 0 0 21 13v-2H7V4h1v2h2V4a2 2 0 0 0-2-2z"
+  };
+
+  var casas, casaAtual = 0;
+
+  function lerCasas() {
+    try {
+      var bruto = localStorage.getItem("jarvis.casas");
+      if (bruto) return JSON.parse(bruto);
+    } catch (e) {}
+    return [{ nome: "Minha casa", comodos: comodosPadrao() }];
+  }
+  function salvarCasas() {
+    try { localStorage.setItem("jarvis.casas", JSON.stringify(casas)); } catch (e) {}
+  }
+
+  function renderCasas() {
+    var barra = $("casas");
+    barra.textContent = "";
+    for (var i = 0; i < casas.length; i++) {
+      (function (i) {
+        var b = document.createElement("button");
+        b.type = "button";
+        b.className = "casa-aba" + (i === casaAtual ? " ativa" : "");
+        b.textContent = casas[i].nome;
+        b.addEventListener("click", function () { casaAtual = i; renderCasas(); renderComodos(); });
+        barra.appendChild(b);
+      })(i);
+    }
+  }
+
+  function renderComodos() {
+    var alvo = $("comodos");
+    // tira a luz real de dentro dos cômodos antes de limpar, senão ela some do documento
+    var real0 = $("luz-real");
+    if (real0) { real0.setAttribute("hidden", ""); $("t-luz").appendChild(real0); }
+    alvo.textContent = "";
+    var lista = (casas[casaAtual] || {}).comodos || [];
+    for (var i = 0; i < lista.length; i++) {
+      var c = lista[i];
+      var card = document.createElement("div");
+      card.className = "comodo cartao";
+      var cab = document.createElement("p");
+      cab.className = "comodo-tit";
+      cab.innerHTML = '<svg viewBox="0 0 24 24" width="20" height="20" aria-hidden="true"><path d="' +
+        (ICO_COMODO[c.icone] || ICO_COMODO.cama) + '" fill="currentColor"/></svg>' +
+        '<span>' + c.nome + '</span>';
+      card.appendChild(cab);
+      for (var k = 0; k < c.disp.length; k++) {
+        var d = c.disp[k];
+        if (d.real) {
+          var real = $("luz-real");
+          real.removeAttribute("hidden");
+          var et = document.createElement("span");
+          et.className = "disp-rot";
+          et.textContent = d.n;
+          card.appendChild(et);
+          card.appendChild(real);
+        } else {
+          var linha = document.createElement("div");
+          linha.className = "disp fx centro-v";
+          var nome = document.createElement("span");
+          nome.className = "disp-nome f1";
+          nome.textContent = d.n;
+          var tag = document.createElement("span");
+          tag.className = "disp-tag";
+          tag.textContent = "não conectado";
+          linha.appendChild(nome);
+          linha.appendChild(tag);
+          card.appendChild(linha);
+        }
+      }
+      alvo.appendChild(card);
+    }
+  }
+
+  function iniciarCasa() {
+    casas = lerCasas();
+    renderCasas();
+    renderComodos();
+    $("add-casa").addEventListener("click", function () {
+      var nome = "Casa " + (casas.length + 1);
+      casas.push({ nome: nome, comodos: comodosPadrao() });
+      casaAtual = casas.length - 1;
+      salvarCasas();
+      renderCasas();
+      renderComodos();
+    });
+  }
+
   // ---- início -----------------------------------------------------------------
 
+  iniciarCasa();
   aplicarMotivos();
   conectar();
   carregarClima();

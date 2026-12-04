@@ -269,3 +269,48 @@ body[data-tema="anon"] .log .tipo { width: 100px; }
 
 .cartao.mini .sub { display: block; margin-top: 6px; font-style: normal; font-size: 11px; color: #8a9bb0; letter-spacing: 0.1em; }
 .cartao.mini .sub i { font-style: normal; color: #c9d4e2; }
+
+/* ----- Casa: seletor de casas + cômodos ----- */
+.casa-topo { margin-bottom: 12px; }
+.casas { overflow-x: auto; -webkit-overflow-scrolling: touch; white-space: nowrap; }
+.casa-aba {
+  -webkit-appearance: none; appearance: none; cursor: pointer;
+  margin-right: 8px; padding: 8px 16px; min-height: 40px;
+  background: none; border: 1px solid #22304a; border-radius: 20px;
+  color: #8a9bb0; font: 600 13px/1 Roboto, Helvetica, Arial, sans-serif; letter-spacing: 0.04em;
+}
+.casa-aba.ativa { border-color: #3fe0e6; background: #0f3340; color: #3fe0e6; }
+.add-casa {
+  -webkit-appearance: none; appearance: none; cursor: pointer; flex-shrink: 0;
+  margin-left: 8px; padding: 8px 14px; min-height: 40px;
+  background: none; border: 1px dashed #22304a; border-radius: 20px;
+  color: #8a9bb0; font: 600 13px/1 Roboto, Helvetica, Arial, sans-serif;
+}
+.add-casa:active { border-color: #3fe0e6; color: #3fe0e6; }
+
+.comodos { margin: 0 -6px; }
+.comodos:after { content: ""; display: block; clear: both; }
+.comodo { float: left; width: 48%; margin: 0 1% 12px; padding: 12px 14px; }
+.comodo-tit {
+  display: -webkit-box; display: -webkit-flex; display: flex;
+  -webkit-box-align: center; -webkit-align-items: center; align-items: center;
+  margin-bottom: 10px; color: #3fe0e6;
+  font: 600 14px/1 Roboto, Helvetica, Arial, sans-serif; letter-spacing: 0.06em;
+}
+.comodo-tit svg { margin-right: 8px; }
+.comodo-tit span { color: #e8eef5; letter-spacing: 0.02em; }
+
+.disp { padding: 7px 0; border-top: 1px solid #1b2740; }
+.comodo-tit + .disp, .comodo-tit + .disp-rot { border-top: 0; }
+.disp-nome { font-size: 14px; color: #c9d4e2; }
+.disp-tag {
+  flex-shrink: 0; margin-left: 10px; padding: 3px 9px;
+  background: rgba(138,155,176,0.12); border-radius: 10px;
+  font: 600 10px/1.4 Roboto, Helvetica, Arial, sans-serif; letter-spacing: 0.08em; color: #8a9bb0;
+}
+.disp-rot {
+  display: block; margin: 8px 0 6px;
+  font: 600 10px/1 Roboto, Helvetica, Arial, sans-serif; letter-spacing: 0.1em; color: #3fe0e6;
+}
+.comodo #luz-real .grade { margin-bottom: 0; }
+.comodo #luz-real .botao { min-height: 48px; font-size: 13px; }
