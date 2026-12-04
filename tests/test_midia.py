@@ -30,3 +30,26 @@ def test_config_nao_devolve_chave(tmp_path, monkeypatch):
     assert "A" * 39 not in c.get("/api/midia/estado").text
     assert c.post("/api/midia/config", json={"pasta": "../etc"}).status_code == 400
     assert c.get("/api/midia/stream/../x").status_code in (404, 405)
+
+
+def test_cria_pastas_automaticamente(tmp_path, monkeypatch):
+    import httpx
+    monkeypatch.setattr(midia, "ARQUIVO", tmp_path / "midia.json")
+    midia._salvar({"refresh_token": "r", "client_id": "c" * 12, "client_secret": "s" * 12})
+    midia._sessao.update(token="t", expira=9e12)
+    criadas = []
+
+    def tratar(req):
+        if req.method == "POST":
+            import json as _j
+            criadas.append(_j.loads(req.content)["name"])
+            return httpx.Response(200, json={"id": "id" + str(len(criadas)) * 10})
+        return httpx.Response(200, json={"files": []})
+
+    original = httpx.AsyncClient
+    monkeypatch.setattr(midia.httpx, "AsyncClient",
+                        lambda **kw: original(transport=httpx.MockTransport(tratar), **kw))
+    pastas = asyncio.run(midia.criar_estrutura())
+    assert criadas == ["JARVIS", "Filmes", "Séries", "Música", "Fotos", "Vídeos"]
+    assert set(pastas) == {"filmes", "series", "musica", "fotos", "videos"}
+    assert midia.conectado(midia._ler())

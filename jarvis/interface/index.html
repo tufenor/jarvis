@@ -146,6 +146,8 @@
         <button type="button" class="casa-aba ativa" data-cat="filmes">Filmes</button>
         <button type="button" class="casa-aba" data-cat="series">Séries</button>
         <button type="button" class="casa-aba" data-cat="musica">Música</button>
+        <button type="button" class="casa-aba" data-cat="fotos">Fotos</button>
+        <button type="button" class="casa-aba" data-cat="videos">Vídeos</button>
         <button type="button" class="casa-aba" data-cat="tv">TV ao vivo</button>
         <button type="button" class="casa-aba" data-cat="tvs">TVs</button>
         <button type="button" class="casa-aba" data-cat="config">Nuvem</button>
@@ -155,15 +157,27 @@
         <div class="cartao">
           <p class="cartao-tit">Google Drive</p>
           <p class="nota" id="drive-status">Não conectado.</p>
-          <p class="rotulo">PASTA DOS VÍDEOS (link do Drive)</p>
-          <input class="campo larga" id="drive-pasta" type="text" maxlength="200" placeholder="https://drive.google.com/drive/folders/...">
-          <p class="rotulo">CHAVE DE API DO GOOGLE</p>
-          <input class="campo larga" id="drive-chave" type="password" maxlength="80" placeholder="cole aqui (não aparece depois)">
-          <p class="rotulo">LISTA DE TV AO VIVO (.m3u, opcional)</p>
-          <input class="campo larga" id="drive-tv" type="text" maxlength="300" placeholder="https://.../lista.m3u">
-          <button type="button" class="botao destaque" id="drive-salvar">SALVAR</button>
+          <div id="drive-codigo" class="drive-codigo" hidden>
+            <p class="nota">No celular ou PC, abra o endereço e digite o código:</p>
+            <p class="drive-url" id="drive-url"></p>
+            <p class="drive-cod" id="drive-cod"></p>
+          </div>
+          <div id="drive-form">
+            <p class="rotulo">ID DO CLIENTE GOOGLE</p>
+            <input class="campo larga" id="drive-cid" type="text" maxlength="200" placeholder="xxxx.apps.googleusercontent.com">
+            <p class="rotulo">SEGREDO DO CLIENTE</p>
+            <input class="campo larga" id="drive-csec" type="password" maxlength="100" placeholder="não aparece depois">
+            <button type="button" class="botao destaque" id="drive-conectar">CONECTAR AO MEU DRIVE</button>
+          </div>
+          <button type="button" class="botao" id="drive-desconectar" hidden>DESCONECTAR</button>
         </div>
-        <p class="nota">A pasta precisa estar compartilhada como "qualquer pessoa com o link". Nada é baixado para o tablet: o PC repassa o vídeo da nuvem. O tablet toca com segurança MP4 (H.264) e música MP3/AAC; outros formatos aparecem como "converter".</p>
+        <p class="nota">Ao conectar, o JARVIS cria no seu Drive a pasta JARVIS com Filmes, Séries, Música, Fotos e Vídeos. Ele só enxerga o que está nelas. Nada é baixado para o tablet: o PC repassa da nuvem. Toca MP4 (H.264), MP3/AAC e fotos; outros formatos aparecem como "converter".</p>
+        <details class="nota"><summary>Modo simples: pasta já existente + chave de API</summary>
+          <input class="campo larga" id="drive-pasta" type="text" maxlength="200" placeholder="link da pasta (compartilhada com link)">
+          <input class="campo larga" id="drive-chave" type="password" maxlength="80" placeholder="chave de API do Google">
+          <input class="campo larga" id="drive-tv" type="text" maxlength="300" placeholder="lista de TV .m3u (opcional)">
+          <button type="button" class="botao" id="drive-salvar">SALVAR</button>
+        </details>
       </div>
 
       <div id="midia-lista">

@@ -791,7 +791,7 @@
   // ---- mídia (Google Drive, tocada pelo PC) ----------------------------------
 
   var midia = { cat: "filmes", pilha: [], estado: null };
-  var NOMES_CAT = { filmes: "Filmes", series: "Séries", musica: "Música", tv: "TV ao vivo", tvs: "TVs", config: "Nuvem" };
+  var NOMES_CAT = { filmes: "Filmes", series: "Séries", musica: "Música", fotos: "Fotos", videos: "Vídeos", tv: "TV ao vivo", tvs: "TVs", config: "Nuvem" };
 
   function midiaAbas() {
     todos("#midia-abas button").forEach(function (b) {
@@ -823,8 +823,11 @@
     esconder($("midia-voltar"), true);
     $("midia-caminho").textContent = NOMES_CAT[cat];
     if (cat === "config") {
-      $("drive-status").textContent = midia.estado && midia.estado.configurado
-        ? "Conectado. Para trocar a pasta ou a chave, preencha e salve de novo." : "Não conectado ainda.";
+      var est = midia.estado || {};
+      $("drive-status").textContent = est.direto ? "Conectado ao seu Drive (pasta JARVIS)."
+        : (est.configurado ? "Conectado pelo modo simples." : "Não conectado ainda.");
+      esconder($("drive-form"), !!est.direto);
+      esconder($("drive-desconectar"), !est.direto);
     } else if (cat === "tvs") {
       midiaMsg("Controle de TVs (ligar, desligar, volume) depende da integração com a Alexa ou da rede da TV. Ainda não está ligado; quando estiver, os aparelhos aparecem aqui.");
     } else if (!midia.estado || !midia.estado.configurado) {
@@ -850,21 +853,21 @@
   }
 
   function midiaListar(pasta) {
+    var url = "/api/midia/lista?cat=" + midia.cat + (pasta ? "&pasta=" + encodeURIComponent(pasta) : "");
     midiaMsg("carregando…");
     $("midia-itens").innerHTML = "";
-    pedir("GET", "/api/midia/lista" + (pasta ? "?pasta=" + encodeURIComponent(pasta) : ""), null, function (e, j) {
+    pedir("GET", url, null, function (e, j) {
       if (e) { midiaMsg(e.message); return; }
       var itens = j.itens || [];
-      if (j.raiz) {
-        // organização: na raiz mostra só as pastas da categoria escolhida
+      if (!j.direto && j.raiz) {
+        // modo simples: uma pasta só, separa pela categoria escolhida
         itens = itens.filter(function (i) {
           if (i.pasta) return i.categoria === midia.cat || (midia.cat === "filmes" && i.categoria === "outros");
-          return midia.cat === "filmes" ? i.tipo === "video" : (midia.cat === "musica" ? i.tipo === "audio" : false);
+          return midia.cat === "musica" ? i.tipo === "audio" : (midia.cat === "fotos" ? i.tipo === "imagem" : i.tipo === "video");
         });
-      } else if (midia.cat === "musica") {
-        itens = itens.filter(function (i) { return i.pasta || i.tipo === "audio"; });
       } else {
-        itens = itens.filter(function (i) { return i.pasta || i.tipo === "video"; });
+        var quer = midia.cat === "musica" ? "audio" : (midia.cat === "fotos" ? "imagem" : "video");
+        itens = itens.filter(function (i) { return i.pasta || i.tipo === quer; });
       }
       midiaMsg(itens.length ? "" : "Nada por aqui ainda. Coloque arquivos na pasta do Drive.");
       esconder($("midia-voltar"), !midia.pilha.length);
@@ -872,9 +875,9 @@
         if (i.pasta) {
           midiaItem("PASTA", i.nome, true, function () { midia.pilha.push(pasta); midiaListar(i.id); });
         } else {
-          midiaItem(i.toca ? "TOCAR" : "PRECISA CONVERTER", i.nome.replace(/\.[A-Za-z0-9]{2,4}$/, ""), i.toca, function () {
-            if (!i.toca) { aviso("Este formato não toca no tablet ainda (conversão no PC é a fase 2).", "erro"); return; }
-            midiaTocar(i.nome, "/api/midia/stream/" + i.id, i.tipo === "audio");
+          midiaItem(i.tipo === "imagem" ? "VER" : (i.toca ? "TOCAR" : "PRECISA CONVERTER"), i.nome.replace(/\.[A-Za-z0-9]{2,4}$/, ""), i.toca, function () {
+            if (!i.toca && i.tipo !== "imagem") { aviso("Este formato não toca no tablet ainda (conversão no PC é a fase 2).", "erro"); return; }
+            midiaTocar(i.nome, "/api/midia/stream/" + i.id, i.tipo);
           });
         }
       });
@@ -888,20 +891,18 @@
       var cs = j.canais || [];
       midiaMsg(cs.length ? "" : "A lista de TV está vazia.");
       cs.forEach(function (c) {
-        midiaItem("AO VIVO", c.nome, true, function () { midiaTocar(c.nome, c.url, false); });
+        midiaItem("AO VIVO", c.nome, true, function () { midiaTocar(c.nome, c.url, "video"); });
       });
     });
   }
 
-  function midiaTocar(nome, url, audio) {
+  function midiaTocar(nome, url, tipo) {
     var area = $("player-area");
     area.innerHTML = "";
-    var m = document.createElement(audio ? "audio" : "video");
-    m.controls = true;
-    m.autoplay = true;
-    m.setAttribute("preload", "auto");
+    var m = document.createElement(tipo === "audio" ? "audio" : (tipo === "imagem" ? "img" : "video"));
+    if (tipo !== "imagem") { m.controls = true; m.autoplay = true; m.setAttribute("preload", "auto"); }
     m.src = url;
-    m.addEventListener("error", function () { aviso("Não consegui tocar. Pode ser formato ou o Drive recusou o arquivo.", "erro"); });
+    m.addEventListener("error", function () { aviso("Não consegui abrir. Pode ser formato ou o Drive recusou o arquivo.", "erro"); });
     area.appendChild(m);
     $("player-nome").textContent = nome;
     esconder($("midia-player"), false);
@@ -922,6 +923,32 @@
     var anterior = midia.pilha.pop();
     midiaListar(anterior || "");
     if (!midia.pilha.length) esconder($("midia-voltar"), true);
+  });
+  var driveTimer = null;
+  function driveVerificar() {
+    pedir("POST", "/api/midia/oauth/verificar", {}, function (e, j) {
+      if (e) { esconder($("drive-codigo"), true); aviso(e.message, "erro"); return; }
+      if (!j.pronto) { driveTimer = setTimeout(driveVerificar, 5000); return; }
+      esconder($("drive-codigo"), true);
+      aviso("Drive conectado. Pastas criadas.", "ok");
+      midiaAbrir();
+    });
+  }
+  $("drive-conectar").addEventListener("click", function () {
+    var corpo = { client_id: $("drive-cid").value.replace(/^\s+|\s+$/g, ""), client_secret: $("drive-csec").value.replace(/^\s+|\s+$/g, "") };
+    pedir("POST", "/api/midia/oauth/iniciar", corpo, function (e, j) {
+      if (e) { aviso(e.message, "erro"); return; }
+      $("drive-csec").value = "";
+      $("drive-url").textContent = j.url;
+      $("drive-cod").textContent = j.codigo;
+      esconder($("drive-codigo"), false);
+      clearTimeout(driveTimer);
+      driveTimer = setTimeout(driveVerificar, (j.intervalo || 5) * 1000);
+    });
+  });
+  $("drive-desconectar").addEventListener("click", function () {
+    acao(this, "POST", "/api/midia/oauth/desconectar", {}, "Desconectado");
+    setTimeout(midiaAbrir, 600);
   });
   $("player-fechar").addEventListener("click", midiaFecharPlayer);
   $("drive-salvar").addEventListener("click", function () {

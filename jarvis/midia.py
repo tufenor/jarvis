@@ -4,12 +4,14 @@ O tablet é fraco: nada é baixado nem guardado nele. Os filmes, séries e
 músicas ficam numa pasta do Google Drive do Gabriel; o PC lista a pasta e
 repassa o vídeo para o tablet (com suporte a Range, para avançar/voltar).
 
-Configuração (dados/midia.json, nunca vai para o Git nem é devolvida pela API):
-  {"chave": "<chave de API do Google>", "pasta": "<id da pasta do Drive>",
-   "tv": "<link de uma lista .m3u opcional>"}
-A pasta precisa estar compartilhada como "qualquer pessoa com o link".
-Organização automática: cada subpasta de primeiro nível vira uma categoria
-(Filmes, Séries, Música...). Arquivos soltos são separados por tipo.
+Ligação direta (recomendada): login do Google pelo "código no celular"
+(fluxo de dispositivo, sem navegador no tablet). O JARVIS pede só a permissão
+drive.file: enxerga apenas o que ele mesmo criou. Ao conectar, cria no Drive
+a pasta JARVIS com Filmes, Séries, Música, Fotos e Vídeos; o que o Gabriel
+colocar nelas (pelo app do Drive) aparece na aba correspondente.
+Modo simples (alternativa): chave de API + pasta compartilhada com link.
+
+Configuração em dados/midia.json (nunca vai para o Git nem é devolvida pela API).
 
 Limite honesto: o Android 4.2 só toca de forma confiável vídeo H.264 (MP4,
 perfil baseline) e áudio MP3/AAC. Outros formatos aparecem marcados como
@@ -17,6 +19,7 @@ perfil baseline) e áudio MP3/AAC. Outros formatos aparecem marcados como
 """
 import json
 import re
+import time
 from pathlib import Path
 
 import httpx
@@ -27,6 +30,11 @@ RAIZ = Path(__file__).resolve().parents[1]
 ARQUIVO = RAIZ / "dados" / "midia.json"
 API = "https://www.googleapis.com/drive/v3/files"
 ID_OK = re.compile(r"^[A-Za-z0-9_-]{10,80}$")
+TOKEN_URL = "https://oauth2.googleapis.com/token"
+DEVICE_URL = "https://oauth2.googleapis.com/device/code"
+ESCOPO = "https://www.googleapis.com/auth/drive.file"
+SECOES = [("filmes", "Filmes"), ("series", "Séries"), ("musica", "Música"), ("fotos", "Fotos"), ("videos", "Vídeos")]
+_sessao = {"token": "", "expira": 0.0, "device": None}
 PASTA_MIME = "application/vnd.google-apps.folder"
 TOCA_NO_TABLET = {"video/mp4", "video/3gpp", "audio/mpeg", "audio/mp4", "audio/aac", "audio/x-m4a", "audio/mp3"}
 
@@ -85,19 +93,66 @@ def categoria_de(nome):
     return "outros"
 
 
-async def listar_pasta(pasta, chave):
+def conectado(c):
+    return bool(c.get("refresh_token") and c.get("pastas")) or bool(c.get("chave") and c.get("pasta"))
+
+
+async def _auth(c, cliente):
+    """Devolve (headers, params) de autenticação: token OAuth ou chave de API."""
+    if c.get("refresh_token"):
+        if time.time() > _sessao["expira"] - 60:
+            r = await cliente.post(TOKEN_URL, data={
+                "client_id": c.get("client_id", ""), "client_secret": c.get("client_secret", ""),
+                "refresh_token": c["refresh_token"], "grant_type": "refresh_token"})
+            if r.status_code != 200:
+                raise HTTPException(502, "o login do Google expirou; conecte de novo na aba Nuvem")
+            j = r.json()
+            _sessao["token"], _sessao["expira"] = j["access_token"], time.time() + int(j.get("expires_in", 3000))
+        return {"Authorization": "Bearer " + _sessao["token"]}, {}
+    return {}, {"key": c.get("chave", "")}
+
+
+async def _achar_ou_criar(cliente, c, nome, pai):
+    cab, par = await _auth(c, cliente)
+    q = f"name = '{nome}' and mimeType = '{PASTA_MIME}' and trashed = false and '{pai}' in parents"
+    r = await cliente.get(API, headers=cab, params={**par, "q": q, "fields": "files(id)", "pageSize": 1})
+    achados = r.json().get("files", []) if r.status_code == 200 else []
+    if achados:
+        return achados[0]["id"]
+    r = await cliente.post(API, headers=cab, params=par, json={"name": nome, "mimeType": PASTA_MIME, "parents": [pai]})
+    if r.status_code not in (200, 201):
+        raise HTTPException(502, "não consegui criar a pasta no Drive")
+    return r.json()["id"]
+
+
+async def criar_estrutura():
+    """Cria JARVIS/ e as pastas de cada seção (idempotente) e guarda os ids."""
+    c = _ler()
+    async with httpx.AsyncClient(timeout=20) as cliente:
+        raiz = await _achar_ou_criar(cliente, c, "JARVIS", "root")
+        pastas = {}
+        for chave, nome in SECOES:
+            pastas[chave] = await _achar_ou_criar(cliente, c, nome, raiz)
+    c["raiz"], c["pastas"] = raiz, pastas
+    _salvar(c)
+    return pastas
+
+
+async def listar_pasta(pasta, c):
     itens, token = [], None
     async with httpx.AsyncClient(timeout=15) as cliente:
+        cab, par = await _auth(c, cliente)
         while True:
             params = {
+                **par,
                 "q": f"'{pasta}' in parents and trashed = false",
                 "fields": "nextPageToken,files(id,name,mimeType,size)",
-                "pageSize": 200, "orderBy": "folder,name", "key": chave,
+                "pageSize": 200, "orderBy": "folder,name",
             }
             if token:
                 params["pageToken"] = token
             try:
-                r = await cliente.get(API, params=params)
+                r = await cliente.get(API, headers=cab, params=params)
             except httpx.HTTPError as erro:
                 raise HTTPException(502, f"sem conexão com o Google Drive ({erro.__class__.__name__})")
             if r.status_code != 200:
@@ -113,7 +168,8 @@ def criar_rotas_midia(app):
     @app.get("/api/midia/estado")
     async def estado():
         c = _ler()
-        return {"configurado": bool(c.get("chave") and c.get("pasta")), "tv": bool(c.get("tv"))}
+        return {"configurado": conectado(c), "direto": bool(c.get("refresh_token")),
+                "tem_cliente": bool(c.get("client_id") and c.get("client_secret")), "tv": bool(c.get("tv"))}
 
     @app.post("/api/midia/config")
     async def configurar(dados: dict):
@@ -134,36 +190,96 @@ def criar_rotas_midia(app):
                 raise HTTPException(400, "o link da lista de TV precisa começar com https://")
             atual["tv"] = tv
         _salvar(atual)
-        return {"configurado": bool(atual.get("chave") and atual.get("pasta")), "tv": bool(atual.get("tv"))}
+        return {"configurado": conectado(atual), "tv": bool(atual.get("tv"))}
+
+    @app.post("/api/midia/oauth/iniciar")
+    async def oauth_iniciar(dados: dict):
+        c = _ler()
+        cid = str(dados.get("client_id") or c.get("client_id") or "").strip()
+        sec = str(dados.get("client_secret") or c.get("client_secret") or "").strip()
+        if not (re.match(r"^[\w.-]{10,200}$", cid) and re.match(r"^[\w.-]{10,100}$", sec)):
+            raise HTTPException(400, "ID e segredo do cliente Google inválidos")
+        c["client_id"], c["client_secret"] = cid, sec
+        _salvar(c)
+        async with httpx.AsyncClient(timeout=15) as cliente:
+            try:
+                r = await cliente.post(DEVICE_URL, data={"client_id": cid, "scope": ESCOPO})
+            except httpx.HTTPError as erro:
+                raise HTTPException(502, f"sem conexão com o Google ({erro.__class__.__name__})")
+        if r.status_code != 200:
+            raise HTTPException(502, "o Google recusou o ID do cliente (tipo 'TVs e dispositivos de entrada limitada')")
+        j = r.json()
+        _sessao["device"] = {"codigo": j["device_code"], "ate": time.time() + int(j.get("expires_in", 1800))}
+        return {"codigo": j["user_code"], "url": j["verification_url"], "intervalo": int(j.get("interval", 5))}
+
+    @app.post("/api/midia/oauth/verificar")
+    async def oauth_verificar():
+        d, c = _sessao["device"], _ler()
+        if not d or time.time() > d["ate"]:
+            raise HTTPException(409, "comece a conexão de novo")
+        async with httpx.AsyncClient(timeout=15) as cliente:
+            r = await cliente.post(TOKEN_URL, data={
+                "client_id": c.get("client_id", ""), "client_secret": c.get("client_secret", ""),
+                "device_code": d["codigo"], "grant_type": "urn:ietf:params:oauth:grant-type:device_code"})
+        j = r.json()
+        if r.status_code != 200:
+            if j.get("error") in ("authorization_pending", "slow_down"):
+                return {"pronto": False}
+            raise HTTPException(502, "o Google não liberou o acesso")
+        c["refresh_token"] = j["refresh_token"]
+        _salvar(c)
+        _sessao.update(token=j["access_token"], expira=time.time() + int(j.get("expires_in", 3000)), device=None)
+        pastas = await criar_estrutura()
+        return {"pronto": True, "pastas": sorted(pastas)}
+
+    @app.post("/api/midia/oauth/desconectar")
+    async def oauth_desconectar():
+        c = _ler()
+        for k in ("refresh_token", "raiz", "pastas"):
+            c.pop(k, None)
+        _salvar(c)
+        _sessao.update(token="", expira=0.0)
+        return {"configurado": conectado(c)}
 
     @app.get("/api/midia/lista")
-    async def lista(pasta: str = ""):
+    async def lista(cat: str = "", pasta: str = ""):
         c = _ler()
-        if not (c.get("chave") and c.get("pasta")):
+        if not conectado(c):
             raise HTTPException(409, "Google Drive ainda não configurado")
-        alvo = c["pasta"] if not pasta else extrair_id_pasta(pasta)
+        if pasta:
+            alvo = extrair_id_pasta(pasta)
+        elif c.get("pastas"):
+            alvo = c["pastas"].get(cat)
+        else:
+            alvo = c.get("pasta")
         if not alvo:
             raise HTTPException(400, "pasta inválida")
-        itens = await listar_pasta(alvo, c["chave"])
+        itens = await listar_pasta(alvo, c)
+        raiz = not pasta
         for i in itens:
             i["categoria"] = categoria_de(i["nome"]) if i["pasta"] else ""
-        return {"pasta": alvo, "raiz": alvo == c["pasta"], "itens": itens}
+        return {"pasta": alvo, "raiz": raiz, "direto": bool(c.get("pastas")), "itens": itens}
 
     @app.get("/api/midia/stream/{arquivo}")
     async def stream(arquivo: str, request: Request):
         c = _ler()
-        if not (c.get("chave") and ID_OK.match(arquivo)):
+        if not (conectado(c) and ID_OK.match(arquivo)):
             raise HTTPException(404, "arquivo não encontrado")
         cabecalhos = {}
         if request.headers.get("range"):
             cabecalhos["Range"] = request.headers["range"]
         cliente = httpx.AsyncClient(timeout=httpx.Timeout(15, read=60))
-        req = cliente.build_request("GET", f"{API}/{arquivo}", params={"alt": "media", "key": c["chave"]}, headers=cabecalhos)
         try:
+            auth, par = await _auth(c, cliente)
+            cabecalhos.update(auth)
+            req = cliente.build_request("GET", f"{API}/{arquivo}", params={**par, "alt": "media"}, headers=cabecalhos)
             resp = await cliente.send(req, stream=True)
         except httpx.HTTPError as erro:
             await cliente.aclose()
             raise HTTPException(502, f"sem conexão com o Google Drive ({erro.__class__.__name__})")
+        except HTTPException:
+            await cliente.aclose()
+            raise
         if resp.status_code not in (200, 206):
             await resp.aclose()
             await cliente.aclose()
