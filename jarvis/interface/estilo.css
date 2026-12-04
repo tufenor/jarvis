@@ -266,3 +266,6 @@ body[data-tema="anon"] .menu .mascara .furo { fill: #000; }
 body[data-tema="anon"] .log .hora { width: 96px; }
 body[data-tema="anon"] .log .tipo { width: 100px; }
 .term-resp { margin: -4px 0 8px; min-height: 18px; }
+
+.cartao.mini .sub { display: block; margin-top: 6px; font-style: normal; font-size: 11px; color: #8a9bb0; letter-spacing: 0.1em; }
+.cartao.mini .sub i { font-style: normal; color: #c9d4e2; }

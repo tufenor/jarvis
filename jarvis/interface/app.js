@@ -409,6 +409,7 @@
       $("clima-local").textContent = j.cidade || "";
       $("clima-extra").textContent = "Mín " + Math.round(j.minima) + "° · Máx " + Math.round(j.maxima) +
         "° · Umidade " + Math.round(j.umidade) + "%";
+      if ($("c-temp-fora")) $("c-temp-fora").textContent = Math.round(j.temperatura) + "°";
       if (!$("cidade").value && j.cidade_fixa) $("cidade").value = j.cidade_fixa;
     });
   }
