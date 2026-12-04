@@ -706,11 +706,60 @@
     });
   }
 
+
+  // ---- skills baixadas do GitHub (ficam em quarentena, nada é executado) --------
+
+  function carregarSkills() {
+    pedir("GET", "/api/skills/baixadas", null, function (e, lista) {
+      var ul = $("skills-baixadas");
+      ul.textContent = "";
+      if (e || !lista || !lista.length) return;
+      for (var i = 0; i < lista.length; i++) {
+        (function (s) {
+          var li = document.createElement("li");
+          var nome = document.createElement("b");
+          nome.textContent = s.link.replace("https://github.com/", "");
+          var estado = document.createElement("span");
+          estado.textContent = s.formato_jarvis ? "quarentena · formato JARVIS ok" : "quarentena · sem skill.json/skill.py";
+          var x = document.createElement("button");
+          x.type = "button";
+          x.className = "x";
+          x.textContent = "×";
+          x.setAttribute("aria-label", "Apagar " + s.nome);
+          x.addEventListener("click", function () {
+            pedir("DELETE", "/api/skills/baixadas/" + encodeURIComponent(s.nome), null, function (er) {
+              if (er) aviso("Não deu certo: " + er.message, "erro");
+              carregarSkills();
+            });
+          });
+          li.appendChild(nome); li.appendChild(estado); li.appendChild(x);
+          ul.appendChild(li);
+        })(lista[i]);
+      }
+    });
+  }
+
+  $("form-skill").addEventListener("submit", function (ev) {
+    ev.preventDefault();
+    var botao = $("btn-skill");
+    var link = $("link-skill").value.replace(/^\s+|\s+$/g, "");
+    if (!link) return;
+    botao.setAttribute("aria-busy", "true");
+    pedir("POST", "/api/skills/baixar", { link: link }, function (e) {
+      botao.removeAttribute("aria-busy");
+      if (e) { aviso("Não deu certo: " + e.message, "erro"); return; }
+      $("link-skill").value = "";
+      aviso("Skill baixada (em quarentena)", "ok");
+      carregarSkills();
+    });
+  });
+
   // ---- início -----------------------------------------------------------------
 
   iniciarCasa();
   aplicarMotivos();
   conectar();
   carregarClima();
+  carregarSkills();
   setInterval(carregarClima, 15 * 60 * 1000);
 })();

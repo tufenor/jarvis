@@ -334,3 +334,14 @@ body[data-tema="anon"] .log .tipo { width: 100px; }
 .x[data-certeza="1"] { border-color: #ff5a5a; background: rgba(255,90,90,0.12); }
 .x.mais { color: #3fe0e6; }
 #add-comodo { width: 100%; margin-bottom: 12px; }
+
+/* ----- skills baixadas (aba Anônimos) ----- */
+.skills { list-style: none; margin: 0 0 12px; padding: 0; }
+.skills li { display: -webkit-box; display: -webkit-flex; display: flex; -webkit-box-align: center; -webkit-align-items: center; align-items: center; padding: 8px 12px; margin-bottom: 6px; border: 1px solid #22304a; border-radius: 10px; background: rgba(30,44,70,0.55); }
+.skills li b { -webkit-box-flex: 1; -webkit-flex: 1; flex: 1; min-width: 0; font-weight: 500; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.skills li span { margin-left: 10px; font-size: 11px; color: #8a9bb0; }
+#form-skill .botao { margin-left: 8px; }
+body[data-tema="anon"] .skills li { background: #020a02; border-color: #0f5a08; border-radius: 4px; }
+body[data-tema="anon"] .skills li span { color: #1f9e0f; }
+body[data-tema="anon"] .x { border-color: #0f5a08; color: #39ff14; }
+body[data-tema="anon"] .botao { background: #000; border-color: #0f5a08; border-radius: 4px; color: #39ff14; }
