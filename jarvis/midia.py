@@ -5,8 +5,9 @@ músicas ficam numa pasta do Google Drive do Gabriel; o PC lista a pasta e
 repassa o vídeo para o tablet (com suporte a Range, para avançar/voltar).
 
 Ligação direta (recomendada): login do Google pelo "código no celular"
-(fluxo de dispositivo, sem navegador no tablet). O JARVIS pede só a permissão
-drive.file: enxerga apenas o que ele mesmo criou. Ao conectar, cria no Drive
+(fluxo de dispositivo, sem navegador no tablet). Permissões: drive.file (criar
+as pastas) e drive.readonly (ler o que outros apps, como o Frequency Post,
+colocarem nelas; sem isso, arquivos de outros apps ficam invisíveis). Ao conectar, cria no Drive
 a pasta JARVIS com Filmes, Séries, Música, Fotos e Vídeos; o que o Gabriel
 colocar nelas (pelo app do Drive) aparece na aba correspondente.
 Modo simples (alternativa): chave de API + pasta compartilhada com link.
@@ -32,7 +33,7 @@ API = "https://www.googleapis.com/drive/v3/files"
 ID_OK = re.compile(r"^[A-Za-z0-9_-]{10,80}$")
 TOKEN_URL = "https://oauth2.googleapis.com/token"
 DEVICE_URL = "https://oauth2.googleapis.com/device/code"
-ESCOPO = "https://www.googleapis.com/auth/drive.file"
+ESCOPO = "https://www.googleapis.com/auth/drive.file https://www.googleapis.com/auth/drive.readonly"
 SECOES = [("filmes", "Filmes"), ("series", "Séries"), ("musica", "Música"), ("fotos", "Fotos"), ("videos", "Vídeos")]
 _sessao = {"token": "", "expira": 0.0, "device": None}
 PASTA_MIME = "application/vnd.google-apps.folder"
