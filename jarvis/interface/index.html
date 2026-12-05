@@ -2,233 +2,335 @@
 <html lang="pt-BR">
 <head>
   <meta charset="utf-8">
-  <meta name="viewport" content="width=device-width, initial-scale=1, user-scalable=no, viewport-fit=cover">
+  <meta name="viewport" content="width=device-width, initial-scale=1, user-scalable=no">
   <title>J.A.R.V.I.S.</title>
-  <meta name="theme-color" content="#06080a">
-  <link rel="preconnect" href="https://fonts.googleapis.com">
-  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-  <link href="https://fonts.googleapis.com/css2?family=Barlow+Condensed:wght@500;600&family=IBM+Plex+Sans:wght@400;500&family=JetBrains+Mono:wght@400;500&display=swap" rel="stylesheet">
+  <meta name="theme-color" content="#0b1220">
   <link rel="stylesheet" href="/interface/estilo.css">
 </head>
 <body data-estado="repouso">
 
-  <!-- relogio oculto: mantido para compatibilidade com app.js -->
-  <span id="relogio" style="display:none" aria-hidden="true"></span>
-
-  <!-- TOPO: barra mínima com identidade + status -->
-  <header class="topo">
-    <div class="marca">J.A.R.V.I.S.<span class="versao" id="versao">—</span></div>
-    <ul class="indicadores" aria-label="Conexões">
-      <li class="indicador" id="ind-conexao" data-ok="false"><span class="marcador" aria-hidden="true"></span><b>—</b></li>
-      <li class="indicador" id="ind-placa"   data-ok="false"><span class="marcador" aria-hidden="true"></span><b>—</b></li>
-      <li class="indicador" id="ind-cerebro" data-ok="false"><span class="marcador" aria-hidden="true"></span><b>—</b></li>
-      <li class="indicador" id="ind-mic"     data-ok="false"><span class="marcador" aria-hidden="true"></span><b>—</b></li>
+  <header class="topo fx centro-v">
+    <div class="marca f1">J.A.R.V.I.S.<span id="versao" hidden></span></div>
+    <ul class="chips fx" aria-label="Conexões">
+      <li class="chip" id="chip-servidor" data-ok="false">PC</li>
+      <li class="chip" id="chip-placa" data-ok="false">CASA</li>
+      <li class="chip" id="chip-voz" data-ok="false">VOZ</li>
     </ul>
+    <span class="mascara-topo" id="mascara-topo" aria-hidden="true"><svg viewBox="0 0 24 24" width="22" height="22" aria-hidden="true"><path d="M12 1C6.6 1 3 5.4 3 11v11.5h18V11c0-5.6-3.6-10-9-10z" fill="currentColor"/><path class="furo" d="M12 4.6c-3.1 0-5.2 2.4-5.2 5.8 0 3.7 2.3 7.1 5.2 8.2 2.9-1.1 5.2-4.5 5.2-8.2 0-3.4-2.1-5.8-5.2-5.8z"/><path d="M8.5 10.3c.8-.8 2-.8 2.8 0-.8.7-2 .7-2.8 0zm4.2 0c.8-.8 2-.8 2.8 0-.8.7-2 .7-2.8 0z" fill="currentColor"/><path d="M9.4 14.1c1.7 1.2 3.5 1.2 5.2 0" stroke="currentColor" stroke-width="1" stroke-linecap="round" fill="none"/></svg></span>
+    <time class="hora" id="hora">--:--</time>
   </header>
 
-  <!-- TELAS -->
   <main class="telas">
 
-    <!-- ── TELA 1: CASA ── -->
-    <section class="tela" id="tela-casa" aria-label="Início">
+    <!-- INÍCIO: relógio, clima, voz e atalhos da casa -->
+    <section class="tela inicio" id="t-inicio" aria-label="Início">
+      <div class="ini-topo fx">
+        <div class="ini-esq f1 fx fx-col">
+          <p class="saudacao" id="saudacao">Olá</p>
+          <p class="relogio" id="relogio">--:--</p>
+          <p class="data" id="data-hoje">&nbsp;</p>
 
-      <!-- Relógio grande -->
-      <div class="bloco-relogio">
-        <time class="hora-grande num" id="hora-display">--:--:--</time>
-        <span class="data-display num" id="data-hoje"></span>
-      </div>
+          <div class="clima cartao fx centro-v" id="clima">
+            <span class="clima-icone" id="clima-icone" aria-hidden="true"></span>
+            <div class="clima-temp" id="clima-temp">--°</div>
+            <div class="clima-info f1">
+              <b id="clima-cond">Clima</b>
+              <span id="clima-local">carregando…</span>
+              <span id="clima-extra"></span>
+            </div>
+          </div>
+        </div>
 
-      <!-- Núcleo + estado -->
-      <div class="bloco-estado">
-        <div class="moldura-nucleo">
-          <canvas id="nucleo" role="img" aria-label="Núcleo: repouso"></canvas>
-          <span class="canto c1" aria-hidden="true"></span>
-          <span class="canto c2" aria-hidden="true"></span>
-          <span class="canto c3" aria-hidden="true"></span>
-          <span class="canto c4" aria-hidden="true"></span>
-        </div>
-        <div class="estado-bloco">
-          <p class="estado-grande" id="estado">REPOUSO</p>
-          <p class="detalhe-estado" id="detalhe">aguardando comando</p>
-        </div>
-      </div>
-
-      <!-- Cards de ambiente -->
-      <div class="cards-ambiente">
-        <div class="card-env">
-          <span class="env-val num"><span id="v-temp">--</span><small>°C</small></span>
-          <span class="env-lbl">TEMP</span>
-        </div>
-        <div class="card-env">
-          <span class="env-val num"><span id="v-umid">--</span><small>%</small></span>
-          <span class="env-lbl">UMIDADE</span>
-        </div>
-        <div class="card-env">
-          <span class="env-val" id="v-mov">--</span>
-          <span class="env-lbl">MOVIMENTO</span>
-        </div>
-        <div class="card-env" id="linha-luz">
-          <span class="env-val" id="v-led">--</span>
-          <span class="env-lbl">LUZ</span>
+        <div class="ini-dir fx fx-col centro-v">
+          <button type="button" class="orbe" id="orbe" aria-describedby="estado">
+            <i class="anel a1" aria-hidden="true"></i>
+            <i class="anel a2" aria-hidden="true"></i>
+            <i class="anel a3" aria-hidden="true"></i>
+            <span class="orbe-nucleo" aria-hidden="true">
+              <svg viewBox="0 0 24 24" width="40" height="40"><path d="M12 15a3 3 0 0 0 3-3V6a3 3 0 1 0-6 0v6a3 3 0 0 0 3 3zm5-3a5 5 0 0 1-10 0H5a7 7 0 0 0 6 6.92V21h2v-2.08A7 7 0 0 0 19 12h-2z" fill="currentColor"/></svg>
+            </span>
+          </button>
+          <p class="orbe-estado" id="estado" role="status" aria-live="polite">REPOUSO</p>
+          <p class="orbe-dica" id="detalhe">Toque para falar</p>
+          <dl class="conversa">
+            <div><dt id="rotulo-fala">VOCÊ</dt><dd id="ultima-fala">—</dd></div>
+            <div><dt>JARVIS</dt><dd id="ultima-resposta">—</dd></div>
+          </dl>
         </div>
       </div>
 
-      <!-- Último diálogo -->
-      <dl class="falas-mini">
-        <div><dt id="rotulo-falante">VOCÊ</dt><dd id="ultima-fala">—</dd></div>
-        <div><dt>JARVIS</dt><dd id="ultima-resposta">—</dd></div>
-      </dl>
-
+      <div class="atalhos fx">
+        <button type="button" class="atalho f1" data-ir="luz">
+          <span class="atalho-rot">LUZ</span><b id="v-led">--</b>
+        </button>
+        <button type="button" class="atalho f1" data-ir="luz">
+          <span class="atalho-rot">QUARTO</span><b><span id="v-temp">--</span>°</b>
+        </button>
+        <button type="button" class="atalho f1" data-ir="luz">
+          <span class="atalho-rot">UMIDADE</span><b><span id="v-umid">--</span>%</b>
+        </button>
+        <button type="button" class="atalho f1" data-ir="luz">
+          <span class="atalho-rot">MOVIMENTO</span><b id="v-mov">--</b>
+        </button>
+        <button type="button" class="atalho f1 destaque" data-ir="money">
+          <span class="atalho-rot">MONEY AI</span><b>ABRIR</b>
+        </button>
+      </div>
     </section>
 
-    <!-- ── TELA 2: CONTROLES ── -->
-    <section class="tela" id="tela-controles" aria-label="Controles" hidden>
-      <h2 class="tela-titulo">VOZ E COMANDOS</h2>
-      <div class="acoes-grade">
-        <button type="button" class="botao-acao destaque" data-controle="ouvir">OUVIR</button>
-        <button type="button" class="botao-acao critico" data-controle="parar">PARAR</button>
-        <button type="button" class="botao-acao" data-comando="Como está a casa agora?">COMO ESTÁ<br>A CASA</button>
-        <button type="button" class="botao-acao" data-comando="Me dá o resumo do dia.">RESUMO<br>DO DIA</button>
-        <button type="button" class="botao-acao" data-comando="Que horas são?">QUE HORAS<br>SÃO</button>
-        <button type="button" class="botao-acao" data-comando="O que você consegue fazer?">O QUE VOCÊ<br>FAZ</button>
+    <!-- CASA: luz e ambiente -->
+    <section class="tela" id="t-luz" aria-label="Casa" hidden>
+      <div class="casa-topo fx centro-v">
+        <div class="casas fx f1" id="casas"></div>
+        <button type="button" class="add-casa" id="edit-casa" title="Editar casa">editar</button>
+        <button type="button" class="add-casa" id="add-casa" title="Adicionar casa">+ casa</button>
       </div>
 
-      <h2 class="tela-titulo">LUZ</h2>
-      <div class="acoes-grade">
-        <button type="button" class="botao-acao" data-acao="luz_ligar">LIGAR</button>
-        <button type="button" class="botao-acao" data-acao="luz_desligar">DESLIGAR</button>
-        <button type="button" class="botao-acao" data-acao="luz_auto">AUTO</button>
+      <div class="editar-casa fx centro-v" id="editar-casa" hidden>
+        <input type="text" class="campo f1" id="nome-casa" maxlength="24" aria-label="Nome da casa">
+        <span id="apagar-casa"></span>
       </div>
 
-      <h2 class="tela-titulo">DISPOSITIVOS</h2>
-      <ul class="dispositivos" id="dispositivos" aria-live="polite">
-        <li data-disp="servidor"><span class="marcador" aria-hidden="true"></span><b>SERVIDOR JARVIS</b><span class="disp-estado">—</span></li>
-        <li data-disp="placa"><span class="marcador" aria-hidden="true"></span><b>PLACA ESP32</b><span class="disp-estado">—</span></li>
-        <li data-disp="cerebro"><span class="marcador" aria-hidden="true"></span><b>CÉREBRO</b><span class="disp-estado">—</span></li>
-        <li data-disp="microfone"><span class="marcador" aria-hidden="true"></span><b>MICROFONE</b><span class="disp-estado">—</span></li>
-        <li data-disp="alexa"><span class="marcador" aria-hidden="true"></span><b>ALEXA</b><span class="disp-estado">—</span></li>
-        <li data-disp="homeassistant" data-ok="nao"><span class="marcador" aria-hidden="true"></span><b>HOME ASSISTANT</b><span class="disp-estado">NÃO INTEGRADO</span></li>
+      <div class="grade fx">
+        <div class="cartao mini f1"><span>TEMPERATURA</span><b id="c-temp">--</b><em class="sub">fora <i id="c-temp-fora">--</i></em></div>
+        <div class="cartao mini f1"><span>UMIDADE</span><b id="c-umid">--</b></div>
+        <div class="cartao mini f1"><span>MOVIMENTO</span><b id="c-mov">--</b></div>
+        <div class="cartao mini f1"><span>ALEXA</span><b id="c-alexa">--</b></div>
+      </div>
+
+      <div class="comodos" id="comodos"></div>
+      <button type="button" class="botao" id="add-comodo" hidden>+ cômodo</button>
+
+      <!-- Luz real do quarto (placa ESP32). Movida para dentro do cômodo pelo JS. -->
+      <div id="luz-real" hidden>
+        <div class="grade fx">
+          <button type="button" class="botao f1" data-acao="luz_ligar">LIGAR</button>
+          <button type="button" class="botao f1" data-acao="luz_desligar">DESLIGAR</button>
+          <button type="button" class="botao f1" data-acao="luz_auto">AUTO</button>
+        </div>
+        <p class="motivo" id="motivo-luz" hidden></p>
+      </div>
+      <span id="v-led-casa" hidden></span>
+    </section>
+
+
+    <!-- CLIMA -->
+    <section class="tela" id="t-clima" aria-label="Clima" hidden>
+      <div class="fx">
+        <div class="cartao clima-grande f1 fx centro-v">
+          <span class="clima-icone-g" id="g-icone" aria-hidden="true"></span>
+          <div class="f1">
+            <p class="clima-g-temp" id="g-temp">--°</p>
+            <p class="clima-g-cond" id="g-cond">Clima</p>
+            <p class="clima-g-local" id="g-local">carregando…</p>
+          </div>
+        </div>
+        <div class="clima-lado">
+          <div class="cartao mini"><span>MÍN / MÁX HOJE</span><b id="g-minmax">--</b></div>
+          <div class="cartao mini"><span>UMIDADE FORA</span><b id="g-umid">--</b></div>
+          <div class="cartao mini"><span>VENTO</span><b id="g-vento">--</b></div>
+        </div>
+      </div>
+      <h2 class="titulo">DENTRO DE CASA</h2>
+      <div class="grade fx">
+        <div class="cartao mini f1"><span>QUARTO · TEMPERATURA</span><b id="g-dentro-t">--</b></div>
+        <div class="cartao mini f1"><span>QUARTO · UMIDADE</span><b id="g-dentro-u">--</b></div>
+        <div class="cartao mini f1"><span>DIFERENÇA DE FORA</span><b id="g-dif">--</b></div>
+      </div>
+      <p class="nota">Só o quarto tem sensor por enquanto. Outros cômodos entram quando houver sensores.</p>
+    </section>
+
+    <!-- MÍDIA: tudo vem do Google Drive pelo PC -->
+    <section class="tela" id="t-midia" aria-label="Mídia" hidden>
+      <div class="midia-abas fx" id="midia-abas">
+        <button type="button" class="casa-aba ativa" data-cat="filmes">Filmes</button>
+        <button type="button" class="casa-aba" data-cat="series">Séries</button>
+        <button type="button" class="casa-aba" data-cat="musica">Música</button>
+        <button type="button" class="casa-aba" data-cat="fotos">Fotos</button>
+        <button type="button" class="casa-aba" data-cat="videos">Vídeos</button>
+        <button type="button" class="casa-aba" data-cat="tv">TV ao vivo</button>
+        <button type="button" class="casa-aba" data-cat="tvs">TVs</button>
+        <button type="button" class="casa-aba" data-cat="config">Nuvem</button>
+      </div>
+
+      <div id="midia-config" hidden>
+        <div class="cartao">
+          <p class="cartao-tit">Google Drive</p>
+          <p class="nota" id="drive-status">Não conectado.</p>
+          <div id="drive-codigo" class="drive-codigo" hidden>
+            <p class="nota">No celular ou PC, abra o endereço e digite o código:</p>
+            <p class="drive-url" id="drive-url"></p>
+            <p class="drive-cod" id="drive-cod"></p>
+          </div>
+          <div id="drive-form">
+            <p class="rotulo">ID DO CLIENTE GOOGLE</p>
+            <input class="campo larga" id="drive-cid" type="text" maxlength="200" placeholder="xxxx.apps.googleusercontent.com">
+            <p class="rotulo">SEGREDO DO CLIENTE</p>
+            <input class="campo larga" id="drive-csec" type="password" maxlength="100" placeholder="não aparece depois">
+            <button type="button" class="botao destaque" id="drive-conectar">CONECTAR AO MEU DRIVE</button>
+          </div>
+          <button type="button" class="botao" id="drive-desconectar" hidden>DESCONECTAR</button>
+        </div>
+        <p class="nota">Ao conectar, o JARVIS cria no seu Drive a pasta JARVIS com Filmes, Séries, Música, Fotos e Vídeos. O JARVIS só lê o Drive (não apaga nem altera seus arquivos) e só cria as pastas dele. Nada é baixado para o tablet: o PC repassa da nuvem. Toca MP4 (H.264), MP3/AAC e fotos; outros formatos aparecem como "converter".</p>
+        <details class="nota"><summary>Modo simples: pasta já existente + chave de API</summary>
+          <input class="campo larga" id="drive-pasta" type="text" maxlength="200" placeholder="link da pasta (compartilhada com link)">
+          <input class="campo larga" id="drive-chave" type="password" maxlength="80" placeholder="chave de API do Google">
+          <input class="campo larga" id="drive-tv" type="text" maxlength="300" placeholder="lista de TV .m3u (opcional)">
+          <button type="button" class="botao" id="drive-salvar">SALVAR</button>
+        </details>
+      </div>
+
+      <div id="midia-lista">
+        <div class="midia-barra fx centro-v">
+          <button type="button" class="add-casa" id="midia-voltar" hidden>&larr; voltar</button>
+          <p class="nota f1" id="midia-caminho"></p>
+        </div>
+        <p class="nota" id="midia-vazio" hidden></p>
+        <ul class="midia-itens" id="midia-itens"></ul>
+      </div>
+
+      <div class="midia-player" id="midia-player" hidden>
+        <button type="button" class="botao" id="player-fechar">FECHAR</button>
+        <p class="player-nome" id="player-nome"></p>
+        <div id="player-area"></div>
+      </div>
+    </section>
+
+    <!-- SEGURANÇA -->
+    <section class="tela" id="t-seguranca" aria-label="Segurança" hidden>
+      <div class="grade fx">
+        <div class="cartao mini f1"><span>MOVIMENTO</span><b id="s-mov">--</b></div>
+        <div class="cartao mini f1"><span>PLACA DA CASA</span><b id="s-placa">--</b></div>
+        <div class="cartao mini f1"><span>ALEXA</span><b id="s-alexa">--</b></div>
+        <div class="cartao mini f1"><span>ÚLTIMO CONTATO</span><b id="s-contato">--</b></div>
+      </div>
+      <h2 class="titulo">ALERTAS <span id="s-n">0</span></h2>
+      <ul class="alertas" id="s-alertas"></ul>
+      <p class="nota">Câmeras e fechaduras ainda não estão ligadas ao JARVIS. A webcam IP está em teste em outra frente.</p>
+    </section>
+
+    <!-- MAIS -->
+    <section class="tela" id="t-mais" aria-label="Mais" hidden>
+      <div class="mais-grade">
+        <button type="button" class="atalho" data-ir="voz"><span class="atalho-rot">JARVIS</span><b>Voz</b></button>
+        <button type="button" class="atalho" data-ir="money"><span class="atalho-rot">FINANÇAS</span><b>Money AI</b></button>
+        <button type="button" class="atalho" data-ir="sistema"><span class="atalho-rot">CENTRAL</span><b>Anônimos</b></button>
+        <button type="button" class="atalho" id="mais-tela"><span class="atalho-rot">TELA</span><b>Tela cheia</b></button>
+        <button type="button" class="atalho" id="mais-recarregar"><span class="atalho-rot">PAINEL</span><b>Recarregar</b></button>
+      </div>
+    </section>
+
+    <!-- VOZ: falar, escrever e configurar -->
+    <section class="tela" id="t-voz" aria-label="Voz" hidden>
+      <div class="voz fx">
+        <div class="voz-esq f1">
+          <h2 class="titulo">FALAR COM O JARVIS</h2>
+          <div class="grade fx">
+            <button type="button" class="botao destaque f1" id="btn-ouvir">OUVIR</button>
+            <button type="button" class="botao critico f1" id="btn-parar">PARAR</button>
+          </div>
+          <p class="motivo" id="motivo-voz" hidden></p>
+          <form id="form-comando" class="comando fx" autocomplete="off">
+            <input class="f1" id="entrada" name="texto" type="text" maxlength="500" placeholder="Escreva um comando">
+            <button type="submit" class="botao" id="btn-enviar">ENVIAR</button>
+          </form>
+          <div class="rapidos">
+            <button type="button" class="chip-acao" data-comando="Como está a casa agora?">Como está a casa?</button>
+            <button type="button" class="chip-acao" data-comando="Que horas são?">Que horas são?</button>
+            <button type="button" class="chip-acao" data-comando="Me dá o resumo do dia.">Resumo do dia</button>
+            <button type="button" class="chip-acao" data-comando="Como está o clima hoje?">Clima de hoje</button>
+          </div>
+          <p class="motivo" id="motivo-comando" hidden></p>
+        </div>
+
+        <div class="voz-dir cartao">
+          <p class="cartao-tit">Configurações de voz</p>
+          <p class="rotulo">MICROFONE</p>
+          <ul class="opcoes" id="lista-mics"><li class="vazio">carregando…</li></ul>
+          <p class="rotulo">VOZES RECONHECIDAS</p>
+          <p class="valor" id="v-vozes">--</p>
+          <p class="rotulo">CIDADE DO CLIMA</p>
+          <form id="form-cidade" class="comando fx" autocomplete="off">
+            <input class="f1" id="cidade" type="text" maxlength="80" placeholder="Automático pelo IP">
+            <button type="submit" class="botao pequeno">SALVAR</button>
+          </form>
+        </div>
+      </div>
+    </section>
+
+    <!-- MONEY AI -->
+    <section class="tela" id="t-money" aria-label="Money AI" hidden>
+      <div id="money-sem" class="cartao vazio">
+        <p><b>NÃO CONECTADO</b></p>
+        <p id="money-motivo">O endereço da versão web do Money AI ainda não foi configurado.</p>
+      </div>
+      <iframe id="money-frame" title="Money AI" hidden></iframe>
+    </section>
+
+    <!-- SISTEMA -->
+    <section class="tela" id="t-sistema" aria-label="Sistema" hidden>
+      <div class="central">
+        <p class="central-linha">CENTRAL · REDE LOCAL</p>
+        <p class="central-hora" id="central-hora">--:--:--</p>
+        <p class="central-linha" id="central-data">--</p>
+      </div>
+      <form id="form-anon" class="comando fx" autocomplete="off">
+        <span class="prompt">$</span>
+        <input class="f1" id="entrada-anon" type="text" maxlength="500" placeholder="comando para o JARVIS">
+      </form>
+      <p class="term-resp" id="anon-resp"></p>
+      <p class="term-linha">anonymous@jarvis:~$ <b>status</b></p>
+      <div class="grade fx">
+        <div class="cartao mini f1"><span>CPU</span><b id="v-cpu">--</b><i class="barra"><i id="b-cpu"></i></i></div>
+        <div class="cartao mini f1"><span>MEMÓRIA</span><b id="v-mem">--</b><i class="barra"><i id="b-mem"></i></i></div>
+        <div class="cartao mini f1"><span>ENERGIA</span><b id="v-energia">--</b></div>
+        <div class="cartao mini f1"><span>LIGADO HÁ</span><b id="v-uptime">--</b></div>
+        <div class="cartao mini f1"><span>PLACA VISTA</span><b id="v-contato">--</b></div>
+      </div>
+      <h2 class="titulo">REPOSITÓRIOS</h2>
+      <form id="form-skill" class="comando fx" autocomplete="off">
+        <span class="prompt">$</span>
+        <input class="f1" id="link-skill" type="url" maxlength="200" placeholder="https://github.com/dono/repositorio">
+        <button type="submit" class="botao pequeno" id="btn-skill">BAIXAR</button>
+      </form>
+      <p class="term-linha" id="skills-nota">baixada fica em quarentena até você revisar no PC</p>
+      <ul class="skills" id="skills-baixadas"></ul>
+      <h2 class="titulo">DISPOSITIVOS</h2>
+      <ul class="dispositivos" id="dispositivos">
+        <li data-disp="servidor"><b>Servidor</b><span>—</span></li>
+        <li data-disp="placa"><b>Placa ESP32</b><span>—</span></li>
+        <li data-disp="cerebro"><b>Cérebro</b><span>—</span></li>
+        <li data-disp="microfone"><b>Microfone</b><span>—</span></li>
+        <li data-disp="alexa"><b>Alexa</b><span>—</span></li>
+        <li data-disp="money"><b>Money AI</b><span>—</span></li>
       </ul>
-
-      <h2 class="tela-titulo">TESTES</h2>
-      <div class="acoes-grade">
-        <button type="button" class="botao-acao secundario" data-demo="ciclo">DEMO<br>ESTADOS</button>
-        <button type="button" class="botao-acao secundario" data-demo="erro">DEMO<br>ERRO</button>
-      </div>
-    </section>
-
-    <!-- ── TELA 3: SISTEMA ── -->
-    <section class="tela tela-sistema" id="tela-sistema" aria-label="Sistema" hidden>
-      <h2 class="tela-titulo">SISTEMA</h2>
-
-      <dl class="sistema-dl">
-        <div>
-          <dt>CPU</dt>
-          <dd class="num"><span class="barra"><i id="b-cpu"></i></span><span id="v-cpu">--</span></dd>
-        </div>
-        <div>
-          <dt>MEMÓRIA</dt>
-          <dd class="num"><span class="barra"><i id="b-mem"></i></span><span id="v-mem">--</span></dd>
-        </div>
-        <div><dt>ENERGIA</dt><dd id="v-energia" class="num">--</dd></div>
-        <div><dt>LIGADO HÁ</dt><dd id="v-uptime" class="num">--</dd></div>
-        <div><dt>ÚLTIMO CONTATO</dt><dd id="v-contato" class="num">--</dd></div>
-        <div><dt>VOZES</dt><dd id="v-vozes">--</dd></div>
-      </dl>
-
-      <div class="sistema-bloco">
-        <h3 class="sub-titulo">ALERTAS <span class="contador num" id="n-alertas">0</span></h3>
-        <ul class="alertas" id="alertas" aria-live="polite"></ul>
-      </div>
-
-      <div class="sistema-bloco crescer">
-        <h3 class="sub-titulo">ATIVIDADE</h3>
-        <ol class="log" id="log"></ol>
-      </div>
+      <h2 class="titulo">ALERTAS <span id="n-alertas">0</span></h2>
+      <ul class="alertas" id="alertas"></ul>
+      <h2 class="titulo">ATIVIDADE</h2>
+      <ol class="log" id="log"></ol>
     </section>
 
   </main>
 
-  <!-- NAVEGAÇÃO INFERIOR -->
-  <nav class="nav-inferior" aria-label="Navegação">
-    <button class="nav-btn ativo" data-tela="casa" type="button">
-      <span class="nav-icone" aria-hidden="true">⌂</span>
-      <span class="nav-lbl">CASA</span>
-    </button>
-    <button class="nav-btn" data-tela="controles" type="button">
-      <span class="nav-icone" aria-hidden="true">⚡</span>
-      <span class="nav-lbl">CONTROLES</span>
-    </button>
-    <button class="nav-btn" data-tela="sistema" type="button">
-      <span class="nav-icone" aria-hidden="true">≡</span>
-      <span class="nav-lbl">SISTEMA</span>
-    </button>
+  <p class="aviso" id="aviso" role="status" aria-live="polite" hidden></p>
+
+  <nav class="menu fx" aria-label="Navegação">
+    <button type="button" class="f1 ativo" data-tela="inicio" aria-current="page">
+      <svg viewBox="0 0 24 24" width="22" height="22" aria-hidden="true"><path d="M12 3 2 12h3v8h5v-5h4v5h5v-8h3z" fill="currentColor"/></svg>INÍCIO</button>
+    <button type="button" class="f1" data-tela="luz" aria-current="false">
+      <svg viewBox="0 0 24 24" width="22" height="22" aria-hidden="true"><path d="M9 21h6v-1H9v1zm3-19a7 7 0 0 0-4 12.74V17a1 1 0 0 0 1 1h6a1 1 0 0 0 1-1v-2.26A7 7 0 0 0 12 2z" fill="currentColor"/></svg>CASA</button>
+    <button type="button" class="f1" data-tela="clima" aria-current="false">
+      <svg viewBox="0 0 24 24" width="22" height="22" aria-hidden="true"><path d="M6 19a4 4 0 0 1-.6-7.96A6 6 0 0 1 17 9.5a4.5 4.5 0 0 1 .5 9.5H6z" fill="currentColor"/></svg>CLIMA</button>
+    <button type="button" class="f1" data-tela="midia" aria-current="false">
+      <svg viewBox="0 0 24 24" width="22" height="22" aria-hidden="true"><path d="M4 5h16v11H4zm5 13h6v2H9zm1-10v5l4.5-2.5z" fill="currentColor"/></svg>MÍDIA</button>
+    <button type="button" class="f1" data-tela="seguranca" aria-current="false">
+      <svg viewBox="0 0 24 24" width="22" height="22" aria-hidden="true"><path d="M12 2 4 5v6c0 5 3.4 9.7 8 11 4.6-1.3 8-6 8-11V5l-8-3z" fill="currentColor"/></svg>SEGURANÇA</button>
+    <button type="button" class="f1" data-tela="mais" aria-current="false">
+      <svg viewBox="0 0 24 24" width="22" height="22" aria-hidden="true"><path d="M5 10a2 2 0 1 0 0 4 2 2 0 0 0 0-4zm7 0a2 2 0 1 0 0 4 2 2 0 0 0 0-4zm7 0a2 2 0 1 0 0 4 2 2 0 0 0 0-4z" fill="currentColor"/></svg>MAIS</button>
+    <button type="button" class="f1 mascara" data-tela="sistema" aria-current="false" aria-label="Anônimos" title="Anônimos">
+      <svg viewBox="0 0 24 24" width="30" height="30" aria-hidden="true"><path d="M12 1C6.6 1 3 5.4 3 11v11.5h18V11c0-5.6-3.6-10-9-10z" fill="currentColor"/><path class="furo" d="M12 4.6c-3.1 0-5.2 2.4-5.2 5.8 0 3.7 2.3 7.1 5.2 8.2 2.9-1.1 5.2-4.5 5.2-8.2 0-3.4-2.1-5.8-5.2-5.8z"/><path d="M8.5 10.3c.8-.8 2-.8 2.8 0-.8.7-2 .7-2.8 0zm4.2 0c.8-.8 2-.8 2.8 0-.8.7-2 .7-2.8 0z" fill="currentColor"/><path d="M9.4 14.1c1.7 1.2 3.5 1.2 5.2 0" stroke="currentColor" stroke-width="1" stroke-linecap="round" fill="none"/></svg></button>
   </nav>
 
-  <!-- BARRA DE COMANDO -->
-  <footer class="comando">
-    <form id="form-comando" autocomplete="off">
-      <button type="button" class="botao-mic" id="mic" aria-label="Falar (ativar escuta)">MIC</button>
-      <input id="entrada" name="texto" type="text"
-             placeholder='Diga "Jarvis…" ou escreva e pressione Enter · Esc cancela'
-             maxlength="500">
-      <button type="submit" class="botao-enviar">ENVIAR</button>
-    </form>
-  </footer>
-
-  <script>
-  (function () {
-    "use strict";
-
-    // Navegação entre telas: botões e deslize lateral no toque
-    var ordem = ["casa", "controles", "sistema"];
-    var atual = 0;
-    function irPara(indice) {
-      if (indice < 0 || indice >= ordem.length || indice === atual) return;
-      var direcao = indice > atual ? "direita" : "esquerda";
-      atual = indice;
-      document.querySelectorAll(".tela").forEach(function (t) { t.hidden = true; });
-      var tela = document.getElementById("tela-" + ordem[indice]);
-      tela.dataset.entrada = direcao;
-      tela.hidden = false;
-      tela.scrollTop = 0;
-      document.querySelectorAll(".nav-btn").forEach(function (b) {
-        b.classList.toggle("ativo", b.dataset.tela === ordem[indice]);
-      });
-    }
-    document.querySelectorAll(".nav-btn").forEach(function (btn) {
-      btn.addEventListener("click", function () { irPara(ordem.indexOf(this.dataset.tela)); });
-    });
-    var toque = null;
-    var telas = document.querySelector(".telas");
-    telas.addEventListener("touchstart", function (ev) {
-      var t = ev.touches[0];
-      toque = { x: t.clientX, y: t.clientY };
-    }, { passive: true });
-    telas.addEventListener("touchend", function (ev) {
-      if (!toque) return;
-      var t = ev.changedTouches[0];
-      var dx = t.clientX - toque.x, dy = t.clientY - toque.y;
-      toque = null;
-      if (Math.abs(dx) > 60 && Math.abs(dx) > Math.abs(dy) * 1.5) irPara(atual + (dx < 0 ? 1 : -1));
-    }, { passive: true });
-
-    // Relógio visual independente do app.js
-    function atualizar() {
-      var d = new Date();
-      var h = document.getElementById("hora-display");
-      var di = document.getElementById("data-hoje");
-      if (h) h.textContent = d.toLocaleTimeString("pt-BR");
-      if (di) di.textContent = d.toLocaleDateString("pt-BR", {
-        weekday: "short", day: "2-digit", month: "short", year: "numeric"
-      }).toUpperCase();
-    }
-    atualizar();
-    setInterval(atualizar, 1000);
-  })();
-  </script>
-
-  <script src="/interface/nucleo.js"></script>
   <script src="/interface/app.js"></script>
 </body>
 </html>
