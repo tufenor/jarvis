@@ -446,6 +446,31 @@ body {
 .alertas li[data-nivel="atencao"] { color: var(--atencao); }
 .alertas li[data-nivel="critico"] { color: var(--critico); }
 
+/* ===== JORNAL (mensagens classificadas localmente) ===== */
+.jornal-aviso { font: 400 9px/1 var(--mono); letter-spacing: 0.08em; color: var(--texto-mudo); }
+.jornal {
+  list-style: none;
+  border: 1px solid var(--linha);
+  background: var(--painel);
+}
+.jornal li {
+  display: flex;
+  gap: 8px;
+  align-items: baseline;
+  padding: 6px 14px;
+  border-bottom: 1px solid var(--linha);
+  font-size: 12px;
+  color: var(--texto-fraco);
+}
+.jornal li:last-child { border-bottom: none; }
+.jornal .hora { font: 400 10px/1 var(--mono); color: var(--texto-mudo); flex-shrink: 0; }
+.jornal .conta { font: 600 9px/1.4 var(--rotulo); letter-spacing: 0.1em; color: var(--texto-mudo); flex-shrink: 0; }
+.jornal .txt { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.jornal li[data-nivel="urgente"] { color: var(--critico); }
+.jornal li[data-nivel="importante"] { color: var(--atencao); }
+.jornal li.vazio { color: var(--texto-mudo); font-style: italic; }
+.jornal-rodape { font: 400 10px/1.4 var(--mono); color: var(--texto-mudo); margin-top: 5px; }
+
 .log {
   list-style: none;
   flex: 1;

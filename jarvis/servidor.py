@@ -20,6 +20,7 @@ from .cerebro import carregar_env, criar_cerebro
 from .config import PASTA
 from .diario import Diario
 from .incidentes import Incidentes
+from .jornal import Jornal
 from .estado import Painel, agora_iso
 from .ferramentas import (ErroFerramenta, criar_ferramentas,
                           criar_ferramentas_de_skills, validar)
@@ -96,6 +97,17 @@ async def vigiar_placa(painel, placa, intervalo_s):
         await painel.publicar()
         espera = intervalo_s if not falhas else ESPERA_PLACA_S[min(falhas - 1, len(ESPERA_PLACA_S) - 1)]
         await asyncio.sleep(espera)
+
+
+async def vigiar_jornal(jornal, painel, intervalo_s):
+    """Classifica o jornal devagar: uma mensagem por ciclo, e limpa o que venceu."""
+    while True:
+        try:
+            await jornal.processar_lote(1)
+            jornal.limpar()
+        except Exception as exc:
+            painel.registrar("erro", f"Jornal: {descrever_erro(exc)}")
+        await asyncio.sleep(intervalo_s)
 
 
 async def vigiar_sistema(painel, url_agente, intervalo_s):
@@ -287,6 +299,9 @@ def criar_app(config, placa=None, iniciar_vigias=True, cerebro=None, abrir=None,
                                config["agente_energia"]["intervalo_s"])))
             if isinstance(agente, Agente):
                 tarefas.append(asyncio.create_task(vigiar_cerebro(agente, painel)))
+            if jcfg.get("ativar", True):
+                tarefas.append(asyncio.create_task(
+                    vigiar_jornal(jornal, painel, jcfg.get("intervalo_s", 120))))
         yield
         for t in tarefas:
             t.cancel()
@@ -298,6 +313,11 @@ def criar_app(config, placa=None, iniciar_vigias=True, cerebro=None, abrir=None,
     app = FastAPI(title="JARVIS", lifespan=ciclo_de_vida)
     app.state.painel = painel
     app.state.incidentes = incidentes
+    jcfg = config.get("jornal", {})
+    jornal = Jornal(PASTA.parent / "dados" / "jornal",
+                    ollama_url=config["cerebro"].get("ollama_url", "http://127.0.0.1:11434"),
+                    modelo=jcfg.get("modelo", config["cerebro"].get("ollama_modelo", "qwen3.5:4b")))
+    app.state.jornal = jornal
     app.state.agente = agente
     app.state.acesso = acesso
     # `skills` fica em `agente.skills` quando ele é o Agente real; no simulado é None.
@@ -595,6 +615,20 @@ def criar_app(config, placa=None, iniciar_vigias=True, cerebro=None, abrir=None,
     async def incidentes_recentes(limite: int = 20):
         """Handoff local para revisar falhas e pedidos que não foram entendidos."""
         return {"incidentes": incidentes.ultimos(limite)}
+
+    @app.get("/api/jornal")
+    async def jornal_do_dia():
+        """Resumo do dia para a tela: só linhas curtas, nunca o texto bruto."""
+        return jornal.painel()
+
+    @app.post("/api/jornal/mensagens")
+    async def jornal_entrada(dados: dict):
+        """Entrada para um conector de contas: guarda o texto e classifica depois."""
+        try:
+            id_ = jornal.ingerir(dados.get("conta"), dados.get("texto"))
+        except ValueError as exc:
+            raise HTTPException(400, str(exc))
+        return {"ok": True, "id": id_}
 
     @app.get("/api/diagnostico")
     async def diagnostico():
