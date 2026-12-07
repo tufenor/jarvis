@@ -279,5 +279,44 @@
     });
   });
 
+  // ---- jornal (mensagens classificadas localmente) ----------------------------
+
+  function jornalLinha(item) {
+    var li = document.createElement("li");
+    li.dataset.nivel = item.importancia;
+    var hora = document.createElement("span"); hora.className = "hora"; hora.textContent = item.hora;
+    var conta = document.createElement("span"); conta.className = "conta"; conta.textContent = item.conta;
+    var txt = document.createElement("span"); txt.className = "txt"; txt.textContent = item.resumo;
+    li.appendChild(hora); li.appendChild(conta); li.appendChild(txt);
+    return li;
+  }
+
+  function jornalDesenhar(r) {
+    var lista = $("jornal");
+    lista.textContent = "";
+    $("n-jornal").textContent = r.destaques.length;
+    $("jornal-aviso").textContent = r.exemplo ? "EXEMPLO · FONTE NÃO CONECTADA" : "";
+    if (!r.destaques.length) {
+      var vazio = document.createElement("li");
+      vazio.className = "vazio";
+      vazio.textContent = "Nada urgente ou importante agora.";
+      lista.appendChild(vazio);
+    }
+    r.destaques.forEach(function (item) { lista.appendChild(jornalLinha(item)); });
+    $("jornal-rodape").textContent = r.total + " no dia · " + r.normal + " normais · " +
+      r.ignoradas + " ignoradas" + (r.pendentes ? " · " + r.pendentes + " aguardando" : "");
+  }
+
+  function jornalCarregar() {
+    fetch("/api/jornal").then(function (r) {
+      if (!r.ok) throw new Error("HTTP " + r.status);
+      return r.json();
+    }).then(jornalDesenhar).catch(function () {
+      $("jornal-rodape").textContent = "jornal indisponível agora";
+    });
+  }
+  jornalCarregar();
+  setInterval(jornalCarregar, 60000);
+
   $("entrada").focus();
 })();
